@@ -1,0 +1,3 @@
+# Suppress known internal one-time allocations inside ncurses/tinfo during PTY tests.
+leak:libncurses
+leak:libtinfo

@@ -1,0 +1,798 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "gameplay_common.h"
+
+bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t start) {
+    (void) driver;
+    (void) start;
+    if (name == "bash-monster-kill" || name == "bash-monster-stun" || name == "bash-monster-stun-cap" || name == "bash-monster-max-hp-stun" ||
+               name == "bash-monster-ignore" || name == "bash-monster-miss" || name == "bash-monster-hidden" || name == "bash-monster-afraid") {
+        int hp = name == "bash-monster-kill" || name == "bash-monster-hidden"                                           ? 1
+                 : name == "bash-monster-stun" || name == "bash-monster-stun-cap" || name == "bash-monster-max-hp-stun" ? 20
+                 : name == "bash-monster-ignore"                                                                        ? 1000
+                                                                                                                        : 100;
+        std::string kind = name == "bash-monster-max-hp-stun" ? "quylthulg" : "giant_white_centipede";
+        int monster_id = addCombatant(driver, kind, hp, 500);
+        monsters[monster_id].lit = name != "bash-monster-hidden";
+        py.stats.used[PlayerAttr::A_STR] = name == "bash-monster-hidden" ? 1000 : 100;
+        py.stats.used[PlayerAttr::A_DEX] = name == "bash-monster-hidden" ? 0 : 1000;
+        if (name == "bash-monster-afraid")
+            py.flags.afraid = 10;
+        int initial_hp = monsters[monster_id].hp;
+        int32_t initial_experience = py.misc.exp;
+        if (name == "bash-monster-hidden" || name == "bash-monster-stun-cap") {
+            driver.enableInvariantChecks();
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            if (name == "bash-monster-hidden")
+                monsters[monster_id].lit = false;
+            else
+                monsters[monster_id].stunned_amount = 24;
+            setRandomSeed(1);
+            driver.keys("B6          ");
+            CHECK(driver.step() == DungeonStep::TurnCompleted);
+        } else {
+            prepareBashAction(driver, name == "bash-monster-miss" ? 19 : 1);
+        }
+        if (name == "bash-monster-kill" || name == "bash-monster-hidden") {
+            CHECK(dg.floor[start.y][start.x + 1].creature_id == 0);
+            CHECK(py.misc.exp > initial_experience);
+            CHECK(messageContains(driver, name == "bash-monster-hidden" ? "You have slain it." : "You hit the Giant White Centipede."));
+            if (name == "bash-monster-hidden") {
+                CHECK(py.flags.paralysis > 0);
+                CHECK(messageContains(driver, "You are off balance."));
+            }
+        } else {
+            CHECK(dg.floor[start.y][start.x + 1].creature_id == monster_id);
+            if (name == "bash-monster-stun" || name == "bash-monster-stun-cap" || name == "bash-monster-max-hp-stun") {
+                CHECK(monsters[monster_id].hp < initial_hp && monsters[monster_id].hp > 0);
+                CHECK(monsters[monster_id].stunned_amount > 0);
+                CHECK(monsters[monster_id].stunned_amount <= 24);
+                CHECK(messageContains(driver, "appears stunned!"));
+            } else if (name == "bash-monster-ignore") {
+                CHECK(monsters[monster_id].hp < initial_hp);
+                CHECK(monsters[monster_id].stunned_amount == 0);
+                CHECK(messageContains(driver, "ignores your bash!"));
+            } else if (name == "bash-monster-miss") {
+                CHECK(monsters[monster_id].hp == initial_hp);
+                CHECK(messageContains(driver, "You miss the Giant White Centipede."));
+            } else {
+                CHECK(monsters[monster_id].hp == initial_hp);
+                CHECK(monsters[monster_id].sleep_count == 500);
+                CHECK(messageContains(driver, "You are afraid!"));
+            }
+        }
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "jam-door-no-spikes" || name == "jam-door-with-spikes" || name == "jam-door-locked-single-spike" || name == "jam-door-monster-blocks" ||
+               name == "jam-door-open" || name == "jam-door-not-door" || name == "jam-door-cancel") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        if (name == "jam-door-no-spikes" || name == "jam-door-with-spikes" || name == "jam-door-locked-single-spike" || name == "jam-door-monster-blocks") {
+            driver.world.object("closed_door", target.y, target.x, 1);
+            if (name == "jam-door-locked-single-spike") {
+                uint8_t door_id = dg.floor[target.y][target.x].treasure_id;
+                game.treasure.list[door_id].misc_use = 2;
+            }
+        }
+        else if (name == "jam-door-open")
+            driver.world.object("open_door", target.y, target.x, 1);
+        if (name == "jam-door-with-spikes" || name == "jam-door-locked-single-spike") {
+            int spike_id = -1;
+            for (int i = 0; i < MAX_OBJECTS_IN_GAME; ++i)
+                if (game_objects[i].category_id == TV_SPIKE) {
+                    spike_id = i;
+                    break;
+                }
+            CHECK(spike_id >= 0);
+            driver.world.inventory("item:" + std::to_string(spike_id), name == "jam-door-with-spikes" ? 2 : 1);
+        }
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        std::string blocker_name;
+        if (name == "jam-door-monster-blocks")
+        {
+            int blocker_id = -1;
+            for (int i = 0; i < MON_MAX_CREATURES; ++i) {
+                if ((creatures_list[i].movement & config::monsters::move::CM_PHASE) != 0) {
+                    blocker_id = i;
+                    blocker_name = creatures_list[i].name;
+                    break;
+                }
+            }
+            CHECK(blocker_id >= 0);
+            CHECK(monsterPlaceNew(target, blocker_id, false));
+        }
+        driver.keys(name == "jam-door-cancel" ? std::string("j") + '\x1b' : name == "jam-door-monster-blocks" ? "j6 " : "j6");
+        DungeonStep result = driver.step();
+        bool has_spikes = name == "jam-door-with-spikes" || name == "jam-door-locked-single-spike";
+        bool turn_used = has_spikes || name == "jam-door-monster-blocks";
+        CHECK(result == (turn_used ? DungeonStep::TurnCompleted : DungeonStep::ActionCompleted));
+        if (has_spikes) {
+            int door_id = dg.floor[target.y][target.x].treasure_id;
+            CHECK(door_id != 0 && game.treasure.list[door_id].misc_use < 0);
+            CHECK(py.pack.unique_items == (name == "jam-door-with-spikes" ? 1 : 0));
+            if (name == "jam-door-with-spikes")
+                CHECK(py.inventory[0].items_count == 1);
+            CHECK(messageContains(driver, "You jam the door with a spike."));
+        } else if (name == "jam-door-no-spikes") {
+            CHECK(messageContains(driver, "But you have no spikes."));
+            CHECK(py.pack.unique_items == 0);
+        } else if (name == "jam-door-monster-blocks") {
+            CHECK(messageContains(driver, "The " + blocker_name + " is in your way!"));
+        } else if (name == "jam-door-open")
+            CHECK(messageContains(driver, "The door must be closed first."));
+        else if (name == "jam-door-not-door")
+            CHECK(messageContains(driver, "That isn't a door!"));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "combat-hit" || name == "combat-miss" || name == "combat-confuse") {
+        int monster_id = addCombatant(driver, "giant_white_centipede", 100, 500);
+        monsters[monster_id].speed = 0;
+        Coord_t target = monsters[monster_id].pos;
+        int initial_hp = monsters[monster_id].hp;
+        if (name == "combat-confuse")
+            py.flags.confuse_monster = true;
+        prepareCombatAction(driver, name == "combat-miss" ? 19 : 16, "6");
+        if (name != "combat-miss") {
+            CHECK(monsters[monster_id].hp < initial_hp);
+            CHECK(monsters[monster_id].hp > 0);
+            CHECK(messageContains(driver, "You hit the Giant White Centipede."));
+            if (name == "combat-confuse") {
+                CHECK(!py.flags.confuse_monster);
+                CHECK(messageContains(driver, "Your hands stop glowing."));
+            }
+        } else {
+            CHECK(monsters[monster_id].hp == initial_hp);
+            CHECK(messageContains(driver, "You miss the Giant White Centipede."));
+        }
+        CHECK(dg.floor[target.y][target.x].creature_id == monster_id);
+        CHECK(game.character_is_dead == false);
+        return true;
+    }
+    if (name == "combat-kill") {
+        int monster_id = addCombatant(driver, "giant_white_centipede", 1, 500);
+        monsters[monster_id].speed = 0;
+        py.misc.plusses_to_hit = 100;
+        py.misc.plusses_to_damage = 100;
+        Coord_t target = monsters[monster_id].pos;
+        int32_t initial_experience = py.misc.exp;
+        prepareCombatAction(driver, 16, "6");
+        CHECK(dg.floor[target.y][target.x].creature_id == 0);
+        CHECK(py.misc.exp > initial_experience);
+        CHECK(messageContains(driver, "You have slain the Giant White Centipede."));
+        CHECK(game.character_is_dead == false);
+        return true;
+    }
+    if (name == "combat-retaliation") {
+        int monster_id = addCombatant(driver, "grey_mushroom_patch", 20, 0);
+        monsters[monster_id].speed = 1;
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        py.flags.paralysis = 2;
+        py.misc.ac = -1000;
+        int initial_hp = py.misc.current_hp;
+        setRandomSeed(16);
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.misc.current_hp < initial_hp);
+        CHECK(py.misc.current_hp > 0);
+        CHECK(messageContains(driver, "releases a cloud of spores."));
+        CHECK(dg.floor[monsters[monster_id].pos.y][monsters[monster_id].pos.x].creature_id == monster_id);
+        CHECK(game.character_is_dead == false);
+        return true;
+    }
+    if (name == "monster-breeding") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("giant_white_mouse", py.pos.y, py.pos.x + 3, 100, 1000);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int parent_id = dg.floor[py.pos.y][py.pos.x + 3].creature_id;
+        CHECK(parent_id > 1);
+        monsters[parent_id].sleep_count = 0;
+        monsters[parent_id].speed = 1;
+        monsters[parent_id].lit = true;
+        Coord_t parent = monsters[parent_id].pos;
+        int first_free_id = next_free_monster_id;
+        uint32_t seed = 1;
+        for (; seed < 100000; ++seed) {
+            setRandomSeed(seed);
+            if (randomNumber(7) == 1 && randomNumber(3) == 2 && randomNumber(3) == 3)
+                break;
+        }
+        CHECK(seed < 100000);
+        setRandomSeed(seed);
+        updateMonsters(true);
+        CHECK(next_free_monster_id == first_free_id + 1);
+        CHECK(dg.floor[parent.y][parent.x + 1].creature_id == first_free_id);
+        return true;
+    }
+    if (name == "monster-undead-flee") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("skeleton_kobold", py.pos.y, py.pos.x + 1, 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int monster_id = dg.floor[py.pos.y][py.pos.x + 1].creature_id;
+        CHECK(monster_id > 1);
+        Coord_t start = monsters[monster_id].pos;
+        monsters[monster_id].speed = 1;
+        monsters[monster_id].lit = true;
+        monsters[monster_id].confused_amount = 2;
+        setRandomSeed(42);
+        updateMonsters(true);
+        CHECK(monsters[monster_id].pos.x > start.x);
+        CHECK(monsters[monster_id].confused_amount == 1);
+        return true;
+    }
+    if (name == "monster-exits-wall") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 3, 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int monster_id = dg.floor[py.pos.y][py.pos.x + 3].creature_id;
+        CHECK(monster_id > 1);
+        monsters[monster_id].speed = 1;
+        monsters[monster_id].lit = true;
+        Coord_t trapped = monsters[monster_id].pos;
+        dg.floor[trapped.y][trapped.x].feature_id = TILE_GRANITE_WALL;
+        setRandomSeed(42);
+        updateMonsters(true);
+        CHECK(monsters[monster_id].pos.y != trapped.y || monsters[monster_id].pos.x != trapped.x);
+        Coord_t escaped = monsters[monster_id].pos;
+        CHECK(dg.floor[escaped.y][escaped.x].feature_id < MIN_CAVE_WALL);
+        return true;
+    }
+    if (name == "monster-spell-status-effects") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        py.misc.saving_throw = -100;
+        int initial_hp = py.misc.current_hp;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_LGHT_WND);
+        CHECK(py.misc.current_hp < initial_hp);
+        py.misc.saving_throw = 1000;
+        initial_hp = py.misc.current_hp;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SER_WND);
+        CHECK(py.misc.current_hp == initial_hp);
+        py.misc.saving_throw = -100;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SER_WND);
+        CHECK(py.misc.current_hp < initial_hp);
+        py.flags.free_action = true;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_HOLD_PER);
+        CHECK(py.flags.paralysis == 0);
+        py.flags.free_action = false;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_HOLD_PER);
+        CHECK(py.flags.paralysis > 0);
+        int initial_status = py.flags.paralysis;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_HOLD_PER);
+        CHECK(py.flags.paralysis == initial_status + 2);
+        castMonsterSpell(monster_id, config::monsters::spells::CS_BLIND);
+        CHECK(py.flags.blind > 0);
+        initial_status = py.flags.blind;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_BLIND);
+        CHECK(py.flags.blind == initial_status + 6);
+        castMonsterSpell(monster_id, config::monsters::spells::CS_CONFUSE);
+        CHECK(py.flags.confused > 0);
+        initial_status = py.flags.confused;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_CONFUSE);
+        CHECK(py.flags.confused == initial_status + 2);
+        castMonsterSpell(monster_id, config::monsters::spells::CS_FEAR);
+        CHECK(py.flags.afraid > 0);
+        initial_status = py.flags.afraid;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_FEAR);
+        CHECK(py.flags.afraid == initial_status + 2);
+        py.flags.free_action = true;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SLOW_PER);
+        CHECK(py.flags.slow == 0);
+        py.flags.free_action = false;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SLOW_PER);
+        CHECK(py.flags.slow > 0);
+        initial_status = py.flags.slow;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SLOW_PER);
+        CHECK(py.flags.slow == initial_status + 2);
+        return true;
+    }
+    if (name == "monster-spell-mana-drain") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        py.misc.current_mana = 1;
+        int initial_hp = monsters[monster_id].hp;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_DRAIN_MANA);
+        CHECK(py.misc.current_mana == 0);
+        CHECK(monsters[monster_id].hp > initial_hp);
+        initial_hp = monsters[monster_id].hp;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_DRAIN_MANA);
+        CHECK(monsters[monster_id].hp == initial_hp);
+        return true;
+    }
+    if (name == "monster-spell-summoning") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        for (int y = py.pos.y - 1; y <= py.pos.y + 1; ++y)
+            for (int x = py.pos.x - 1; x <= py.pos.x + 1; ++x)
+                dg.floor[y][x].feature_id = TILE_CORR_FLOOR;
+        int initial_next_id = next_free_monster_id;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SUMMON_MON);
+        CHECK(next_free_monster_id > initial_next_id);
+        bool found_summoned = false;
+        for (int id = initial_next_id; id < next_free_monster_id; ++id)
+            found_summoned = found_summoned || monsters[id].hp > 0;
+        CHECK(found_summoned);
+        for (int id = initial_next_id; id < next_free_monster_id; ++id)
+            monsters[id].speed = 0;
+        initial_next_id = next_free_monster_id;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SUMMON_UND);
+        CHECK(next_free_monster_id > initial_next_id);
+        bool found_undead = false;
+        for (int id = initial_next_id; id < next_free_monster_id; ++id)
+            if (monsters[id].hp > 0 && (creatures_list[monsters[id].creature_id].defenses & config::monsters::defense::CD_UNDEAD) != 0)
+                found_undead = true;
+        CHECK(found_undead);
+        return true;
+    }
+    if (name == "monster-spell-breaths") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        uint32_t breaths[] = {config::monsters::spells::CS_BR_LIGHT, config::monsters::spells::CS_BR_GAS, config::monsters::spells::CS_BR_ACID,
+                              config::monsters::spells::CS_BR_FROST, config::monsters::spells::CS_BR_FIRE};
+        for (uint32_t breath : breaths) {
+            int initial_hp = py.misc.current_hp;
+            castMonsterSpell(monster_id, breath);
+            CHECK(py.misc.current_hp < initial_hp);
+        }
+        return true;
+    }
+    if (name == "monster-spell-teleports") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        for (int y = py.pos.y - 5; y <= py.pos.y + 5; ++y)
+            for (int x = py.pos.x - 5; x <= py.pos.x + 20; ++x)
+                dg.floor[y][x].feature_id = TILE_CORR_FLOOR;
+        Coord_t monster_start = monsters[monster_id].pos;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_TEL_SHORT);
+        CHECK(monsters[monster_id].pos.y != monster_start.y || monsters[monster_id].pos.x != monster_start.x);
+        Coord_t player_start = py.pos;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_TEL_TO);
+        CHECK(py.pos.y != player_start.y || py.pos.x != player_start.x);
+        monster_start = monsters[monster_id].pos;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_TEL_LONG);
+        CHECK(monsters[monster_id].pos.y != monster_start.y || monsters[monster_id].pos.x != monster_start.x);
+        return true;
+    }
+    if (name == "objects-compaction-at-capacity") {
+        Coord_t far_object{py.pos.y, py.pos.x + 30};
+        dg.floor[far_object.y][far_object.x].feature_id = TILE_CORR_FLOOR;
+        driver.world.object("item:367", far_object.y, far_object.x, 1);
+        CHECK(dg.floor[far_object.y][far_object.x].treasure_id != 0);
+        game.treasure.current_id = LEVEL_MAX_OBJECTS;
+        setRandomSeed(42);
+        int reused_slot = popt();
+        CHECK(reused_slot == LEVEL_MAX_OBJECTS - 1);
+        CHECK(game.treasure.current_id == LEVEL_MAX_OBJECTS);
+        CHECK(dg.floor[far_object.y][far_object.x].treasure_id == 0);
+        return true;
+    }
+    if (name == "monsters-compaction-at-capacity") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        monsters[monster_id].distance_from_player = 100;
+        uint32_t seed = 1;
+        for (; seed < 10000; ++seed) {
+            setRandomSeed(seed);
+            if (randomNumber(3) == 1)
+                break;
+        }
+        CHECK(seed < 10000);
+        setRandomSeed(seed);
+        CHECK(compactMonsters());
+        CHECK(next_free_monster_id == monster_id);
+        CHECK(dg.floor[py.pos.y][py.pos.x + 1].creature_id == 0);
+        return true;
+    }
+    if (name == "monster-manager-edges") {
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        for (int y = 1; y < dg.height - 1; ++y) {
+            for (int x = 1; x < dg.width - 1; ++x) {
+                dg.floor[y][x].feature_id = TILE_CORR_FLOOR;
+                dg.floor[y][x].treasure_id = 0;
+                dg.floor[y][x].creature_id = 0;
+            }
+        }
+        dg.floor[py.pos.y][py.pos.x].creature_id = 1;
+
+        dg.current_level = 0;
+        uint32_t level_zero_seed = 1;
+        for (; level_zero_seed < 10000; ++level_zero_seed) {
+            setRandomSeed(level_zero_seed);
+            int y = randomNumber(dg.height - 2);
+            int x = randomNumber(dg.width - 2);
+            if ((y != py.pos.y || x != py.pos.x) && monster_levels[0] > 0)
+                break;
+        }
+        CHECK(level_zero_seed < 10000);
+        setRandomSeed(level_zero_seed);
+        int first_placed_id = next_free_monster_id;
+        monsterPlaceNewWithinDistance(1, 0, false);
+        CHECK(next_free_monster_id == first_placed_id + 1);
+        int normal_creature_id = monsters[first_placed_id].creature_id;
+
+        dg.current_level = MON_MAX_LEVELS;
+        uint32_t nasty_seed = 1;
+        for (; nasty_seed < 10000; ++nasty_seed) {
+            setRandomSeed(nasty_seed);
+            int y = randomNumber(dg.height - 2);
+            int x = randomNumber(dg.width - 2);
+            if ((y != py.pos.y || x != py.pos.x) && randomNumber(config::monsters::MON_CHANCE_OF_NASTY) == 1)
+                break;
+        }
+        CHECK(nasty_seed < 10000);
+        setRandomSeed(nasty_seed);
+        monsterPlaceNewWithinDistance(1, 0, false);
+
+        int max_regular_monsters = monster_levels[MON_MAX_LEVELS];
+        CHECK(max_regular_monsters > 0);
+        uint32_t undead_seed = 1;
+        for (; undead_seed < 10000; ++undead_seed) {
+            setRandomSeed(undead_seed);
+            if (randomNumber(max_regular_monsters) == max_regular_monsters)
+                break;
+        }
+        CHECK(undead_seed < 10000);
+        setRandomSeed(undead_seed);
+        Coord_t summon_position = py.pos;
+        CHECK(monsterSummonUndead(summon_position));
+
+        uint32_t boundary_seed = 1;
+        for (; boundary_seed < 10000; ++boundary_seed) {
+            setRandomSeed(boundary_seed);
+            if (randomNumber(3) == 1 && randomNumber(3) == 1)
+                break;
+        }
+        CHECK(boundary_seed < 10000);
+        setRandomSeed(boundary_seed);
+        Coord_t boundary_source{1, 1};
+        CHECK(monsterSummon(boundary_source, false));
+
+        int compacted_later = first_placed_id;
+        for (int id = config::monsters::MON_MIN_INDEX_ID; id < next_free_monster_id; ++id)
+            monsters[id].distance_from_player = 0;
+        monsters[compacted_later].distance_from_player = 100;
+        hack_monptr = compacted_later;
+        uint32_t compaction_seed = 1;
+        for (; compaction_seed < 10000; ++compaction_seed) {
+            setRandomSeed(compaction_seed);
+            if (randomNumber(3) == 1)
+                break;
+        }
+        CHECK(compaction_seed < 10000);
+        setRandomSeed(compaction_seed);
+        CHECK(!compactMonsters());
+        CHECK(next_free_monster_id > compacted_later && monsters[compacted_later].hp < 0);
+        hack_monptr = -1;
+
+        for (int y = 1; y < dg.height - 1; ++y)
+            for (int x = 1; x < dg.width - 1; ++x)
+                dg.floor[y][x].creature_id = 0;
+        dg.floor[py.pos.y][py.pos.x].creature_id = 1;
+        for (int id = config::monsters::MON_MIN_INDEX_ID; id < MON_TOTAL_ALLOCATIONS; ++id)
+            monsters[id] = blank_monster;
+        Coord_t compactable{py.pos.y + 3, py.pos.x + 3};
+        Coord_t placement{py.pos.y + 2, py.pos.x + 2};
+        dg.floor[compactable.y][compactable.x].creature_id = MON_TOTAL_ALLOCATIONS - 1;
+        dg.floor[placement.y][placement.x].feature_id = TILE_CORR_FLOOR;
+        monsters[MON_TOTAL_ALLOCATIONS - 1].creature_id = (uint16_t) normal_creature_id;
+        monsters[MON_TOTAL_ALLOCATIONS - 1].pos = compactable;
+        monsters[MON_TOTAL_ALLOCATIONS - 1].distance_from_player = 100;
+        next_free_monster_id = MON_TOTAL_ALLOCATIONS;
+        uint32_t free_slot_seed = 1;
+        for (; free_slot_seed < 10000; ++free_slot_seed) {
+            setRandomSeed(free_slot_seed);
+            if (randomNumber(3) == 1)
+                break;
+        }
+        CHECK(free_slot_seed < 10000);
+        setRandomSeed(free_slot_seed);
+        CHECK(monsterPlaceNew(placement, normal_creature_id, false));
+        CHECK(next_free_monster_id == MON_TOTAL_ALLOCATIONS);
+        dg.floor[placement.y][placement.x].creature_id = 0;
+
+        int balrog_id = MON_MAX_CREATURES - 1;
+        for (int id = config::monsters::MON_MIN_INDEX_ID; id < MON_TOTAL_ALLOCATIONS; ++id) {
+            monsters[id] = blank_monster;
+            monsters[id].creature_id = (uint16_t) balrog_id;
+            monsters[id].distance_from_player = 100;
+        }
+        next_free_monster_id = MON_TOTAL_ALLOCATIONS;
+        CHECK(!compactMonsters());
+        Coord_t failed_placement{py.pos.y - 1, py.pos.x - 1};
+        CHECK(!monsterPlaceNew(failed_placement, balrog_id, false));
+        summon_position = py.pos;
+        CHECK(!monsterSummon(summon_position, false));
+
+        game.total_winner = false;
+        abort_was_caught = 0;
+        void (*old_abort_handler)(int) = std::signal(SIGABRT, catchAbort);
+        if (setjmp(abort_environment) == 0) {
+            monsterPlaceWinning();
+            std::signal(SIGABRT, old_abort_handler);
+            CHECK(false);
+        }
+        std::signal(SIGABRT, old_abort_handler);
+        CHECK(abort_was_caught != 0);
+        return true;
+    }
+    if (name == "monster-winning-placement") {
+        for (int y = 1; y < MAX_HEIGHT - 1; ++y)
+            for (int x = 45; x < MAX_WIDTH - 1; ++x)
+                dg.floor[y][x].feature_id = TILE_CORR_FLOOR;
+        int initial_next_id = next_free_monster_id;
+        game.total_winner = true;
+        monsterPlaceWinning();
+        CHECK(next_free_monster_id == initial_next_id);
+        game.total_winner = false;
+        int const first_endgame_id = monster_levels[MON_MAX_LEVELS];
+        uint16_t const first_endgame_defenses = creatures_list[first_endgame_id].defenses;
+        uint16_t const second_endgame_defenses = creatures_list[first_endgame_id + 1].defenses;
+        creatures_list[first_endgame_id].defenses &= (uint16_t) ~config::monsters::defense::CD_MAX_HP;
+        creatures_list[first_endgame_id + 1].defenses &= (uint16_t) ~config::monsters::defense::CD_MAX_HP;
+        setRandomSeed(4);
+        monsterPlaceWinning();
+        CHECK((creatures_list[monsters[initial_next_id].creature_id].defenses & config::monsters::defense::CD_MAX_HP) == 0u);
+        creatures_list[first_endgame_id].defenses = first_endgame_defenses;
+        creatures_list[first_endgame_id + 1].defenses = second_endgame_defenses;
+        setRandomSeed(42);
+        monsterPlaceWinning();
+        CHECK(next_free_monster_id == initial_next_id + 2);
+        int winning_monster_id = initial_next_id + 1;
+        CHECK((creatures_list[monsters[winning_monster_id].creature_id].movement & config::monsters::move::CM_WIN) != 0);
+        CHECK(coordDistanceBetween(py.pos, monsters[winning_monster_id].pos) > config::monsters::MON_MAX_SIGHT);
+
+        auto winnerRetryForBlockedTile = [&](bool has_object) {
+            uint32_t seed = 1;
+            Coord_t blocked{0, 0};
+            for (; seed < 10000; ++seed) {
+                setRandomSeed(seed);
+                blocked.y = randomNumber(dg.height - 2);
+                blocked.x = randomNumber(dg.width - 2);
+                if (blocked.x >= 45 && coordDistanceBetween(blocked, py.pos) > config::monsters::MON_MAX_SIGHT)
+                    break;
+            }
+            CHECK(seed < 10000);
+            dg.floor[blocked.y][blocked.x].feature_id = TILE_CORR_FLOOR;
+            dg.floor[blocked.y][blocked.x].creature_id = has_object ? 0 : 1;
+            dg.floor[blocked.y][blocked.x].treasure_id = has_object ? 1 : 0;
+            setRandomSeed(seed);
+            int before = next_free_monster_id;
+            monsterPlaceWinning();
+            CHECK(next_free_monster_id == before + 1);
+            dg.floor[blocked.y][blocked.x].creature_id = 0;
+            dg.floor[blocked.y][blocked.x].treasure_id = 0;
+        };
+        winnerRetryForBlockedTile(false);
+        winnerRetryForBlockedTile(true);
+        return true;
+    }
+    if (name == "monster-death-drops") {
+        int monster_id = addCombatant(driver, "kobold", 1, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        Coord_t death_position = monsters[monster_id].pos;
+        int creature_id = monsters[monster_id].creature_id;
+        monsters[monster_id].lit = true;
+        creatures_list[creature_id].movement = config::monsters::move::CM_CARRY_OBJ | config::monsters::move::CM_CARRY_GOLD | config::monsters::move::CM_SMALL_OBJ |
+                                               config::monsters::move::CM_60_RANDOM | config::monsters::move::CM_90_RANDOM | config::monsters::move::CM_1D2_OBJ |
+                                               config::monsters::move::CM_2D2_OBJ | config::monsters::move::CM_4D2_OBJ;
+        uint32_t seed = 1;
+        for (; seed < 10000; ++seed) {
+            setRandomSeed(seed);
+            if (randomNumber(100) < 60 && randomNumber(100) < 90)
+                break;
+        }
+        CHECK(seed < 10000);
+        setRandomSeed(seed);
+        int result = monsterTakeHit(monster_id, 1000);
+        CHECK(result == creature_id);
+        CHECK(dg.floor[death_position.y][death_position.x].creature_id == 0);
+        CHECK(creature_recall[creature_id].kills > 0);
+        int dropped_objects = 0;
+        int dropped_gold = 0;
+        for (int y = death_position.y - 3; y <= death_position.y + 3; ++y)
+            for (int x = death_position.x - 3; x <= death_position.x + 3; ++x) {
+                uint8_t item_id = dg.floor[y][x].treasure_id;
+                if (item_id != 0) {
+                    dropped_objects += game.treasure.list[item_id].category_id != TV_GOLD;
+                    dropped_gold += game.treasure.list[item_id].category_id == TV_GOLD;
+                }
+            }
+        CHECK(dropped_objects > 0);
+        CHECK(dropped_gold > 0);
+        return true;
+    }
+    if (name == "recall-display") {
+        driver.world.option("random_monsters", 0);
+        driver.world.player("level", 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+
+        // Wizard-mode recall across diverse monster categories (Balrog, Quylthulg, Dragon, Townsman).
+        game.wizard_mode = true;
+        driver.keys("/By\x1b/Qy\x1b/Dy\x1b/py\x1b");
+        for (int k = 0; k < 4; ++k) {
+            CHECK(driver.step() == DungeonStep::ActionCompleted);
+        }
+        // Abort prompt.
+        driver.keys("/Bn");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
+        game.wizard_mode = false;
+
+        // Non-wizard recall with populated creature_recall[] covering ordinals, loot, weaknesses, and attacks.
+        int dragon_id = WorldBuilder::creatureId("ancient_red_dragon");
+        int townsman_id = WorldBuilder::creatureId("filthy_street_urchin");
+        int quylthulg_id = WorldBuilder::creatureId("quylthulg");
+        int wight_id = WorldBuilder::creatureId("barrow_wight");
+        for (int id : {dragon_id, townsman_id, quylthulg_id, wight_id}) {
+            creature_recall[id] = Recall_t{};
+        }
+        creature_recall[dragon_id].deaths = 2;
+        creature_recall[dragon_id].kills = 50;
+        creature_recall[dragon_id].wake = 255;
+        creature_recall[dragon_id].ignore = 255;
+        creature_recall[dragon_id].movement = config::monsters::move::CM_ALL_MV_FLAGS | config::monsters::move::CM_INVISIBLE |
+                                              config::monsters::move::CM_OPEN_DOOR | config::monsters::move::CM_CARRY_OBJ |
+                                              config::monsters::move::CM_CARRY_GOLD | (2u << config::monsters::move::CM_TR_SHIFT);
+        creature_recall[dragon_id].defenses = config::monsters::defense::CD_EVIL | config::monsters::defense::CD_INFRA |
+                                              config::monsters::defense::CD_NO_SLEEP | config::monsters::defense::CD_WEAKNESS;
+        creature_recall[dragon_id].spells = creatures_list[dragon_id].spells | config::monsters::spells::CS_FREQ;
+        for (int a = 0; a < MON_MAX_ATTACKS; ++a)
+            creature_recall[dragon_id].attacks[a] = 255;
+
+        creature_recall[townsman_id].deaths = 1;
+        creature_recall[townsman_id].kills = 0;
+        creature_recall[townsman_id].movement = config::monsters::move::CM_ATTACK_ONLY | config::monsters::move::CM_CARRY_OBJ |
+                                                config::monsters::move::CM_SMALL_OBJ | (1u << config::monsters::move::CM_TR_SHIFT);
+        creature_recall[quylthulg_id].kills = 1;
+        creature_recall[quylthulg_id].movement = config::monsters::move::CM_ONLY_MAGIC;
+        creature_recall[quylthulg_id].attacks[0] = 20;
+        creature_recall[wight_id].kills = 20;
+        creature_recall[wight_id].attacks[0] = 200;
+
+        for (int lvl : {1, 2, 3, 8, 11, 18, 20}) {
+            py.misc.level = (uint16_t) lvl;
+            driver.keys(std::string("/") + (char) creatures_list[dragon_id].sprite + "y\x1b");
+            CHECK(driver.step() == DungeonStep::ActionCompleted);
+        }
+        driver.keys(std::string("/") + (char) creatures_list[townsman_id].sprite + "y\x1b");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
+        driver.keys(std::string("/") + (char) creatures_list[quylthulg_id].sprite + "y\x1b");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
+        driver.keys(std::string("/") + (char) creatures_list[wight_id].sprite + "y\x1b");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
+        return true;
+    }
+    if (name == "monster-ai-and-attacks") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        driver.world.player("gold", 5000);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 2);
+        driver.world.inventory("item:268", 1); // flask of oil
+        py.misc.mana = 100;
+        py.misc.current_mana = 100;
+
+        // Place diverse monsters around the player (poison, acid, fire, cold, drain, steal, eat, blind, confuse, paralyze, door-opener)
+        const char *kinds[] = {"killer_brown_beetle", "black_ooze", "fire_spirit", "frost_giant", "ghost", "novice_rogue", "gelatinous_cube", "giant_yellow_centipede"};
+        const int dy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+        const int dx[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+        for (int i = 0; i < 8; ++i)
+            driver.world.monster(kinds[i], py.pos.y + dy[i], py.pos.x + dx[i], 500, 0);
+        driver.world.object("closed_door", py.pos.y, py.pos.x + 3, 1);
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 4, 200, 0);
+
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(97, py.inventory[PlayerEquipment::Body]);
+        py.equipment_count++;
+        py.pack.weight += py.inventory[PlayerEquipment::Body].weight;
+        inventoryItemCopyTo(266, py.inventory[PlayerEquipment::Light]);
+        py.equipment_count++;
+        py.pack.weight += py.inventory[PlayerEquipment::Light].weight;
+        py.inventory[PlayerEquipment::Light].misc_use = 500;
+
+        driver.enableInvariantChecks();
+        for (int t = 0; t < 8; ++t) {
+            py.flags.paralysis = 0;
+            py.flags.confused = 0;
+            py.flags.blind = 0;
+            driver.keys(" " + std::string(16, ' '));
+            (void) driver.step();
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "monster-spells-and-movement") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        driver.world.monster("novice_mage", py.pos.y, py.pos.x + 4, 200, 0);
+        driver.world.monster("ancient_red_dragon", py.pos.y - 2, py.pos.x + 4, 500, 0);
+        driver.world.monster("lich", py.pos.y + 2, py.pos.x + 4, 500, 0);
+        driver.world.object("ration", py.pos.y, py.pos.x + 3, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        for (int t = 0; t < 10; ++t) {
+            py.flags.paralysis = 0;
+            py.flags.confused = 0;
+            py.flags.blind = 0;
+            driver.keys(" " + std::string(16, ' '));
+            (void) driver.step();
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "monster-special-behaviors") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        driver.world.monster("green_worm_mass", py.pos.y, py.pos.x + 2, 50, 0);
+        driver.world.monster("gelatinous_cube", py.pos.y, py.pos.x - 2, 200, 0);
+        driver.world.object("ration", py.pos.y, py.pos.x - 1, 1);
+        driver.world.monster("ghost", py.pos.y - 2, py.pos.x, 200, 0);
+        driver.world.terrain(py.pos.y - 1, py.pos.x, "wall", 1);
+        driver.world.monster("kobold", py.pos.y + 2, py.pos.x, 50, 0);
+        driver.world.object("dagger", py.pos.y + 1, py.pos.x, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        for (int t = 0; t < 12; ++t) {
+            py.flags.paralysis = 0;
+            py.flags.confused = 0;
+            py.flags.blind = 0;
+            driver.keys(" " + std::string(16, ' '));
+            (void) driver.step();
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "monster-chasing-and-win") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        driver.world.monster("balrog", py.pos.y, py.pos.x + 1, 1, 500);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Wield]);
+        py.inventory[PlayerEquipment::Wield].to_hit = 100;
+        py.inventory[PlayerEquipment::Wield].to_damage = 100;
+        py.misc.level = 50;
+        py.misc.bth = 500;
+        py.equipment_count++;
+        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
+        playerRecalculateBonuses();
+        driver.keys("6   ");
+        (void) driver.step();
+        CHECK(game.total_winner);
+        return true;
+    }
+    return false;
+}

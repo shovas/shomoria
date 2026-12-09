@@ -17,6 +17,14 @@ Use `-DBUILD_TESTING=OFF` for a game-only build. Windows MSYS2/MinGW builds run
 unit tests and headless gameplay, rendering, and scenario tests, without a PTY.
 Checks remain active in Release builds. No C++ test framework is downloaded.
 
+For tiered runs with physical-core parallelism and background priority:
+
+```sh
+python3 tests/run_tests.py --mode quick   # unit, builder, invariant, declarative, meta (<60s)
+python3 tests/run_tests.py --mode normal  # full Debug build + all CTest targets
+python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap (+ --coverage optional)
+```
+
 ## Programmatic scenarios
 
 After building, run an existing script without opening a terminal session:
@@ -130,10 +138,12 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
 - `unit/`: RNG, utilities, input decoding/mapping, geometry, visibility, scores,
   and static data-table invariants (`unit.data-tables`). Unit tests require a
   `^PASS <scenario>` marker so an accidental early `exit(0)` cannot pass silently.
-- `gameplay/`: command-driven movement/running, equipment, food and potion effects,
-  hunger, mage/priest spell use, scroll reading, trap disarming, tunneling through walls and rubble,
-  door/chest/monster bashing, throwing, store trading/haggling, character creation,
-  seeded melee hit/miss and kill outcomes, monster retaliation, and save compatibility.
+- `gameplay/`: modular domain suites (`gameplay_world.cpp`, `gameplay_movement.cpp`,
+  `gameplay_items.cpp`, `gameplay_magic.cpp`, `gameplay_combat.cpp`, `gameplay_stores.cpp`,
+  plus `gameplay_common.*` and `gameplay_main.cpp`) covering command-driven play,
+  spells, combat, monster recall/AI, stores, and save compatibility.
+- `meta.test-registration`: `check_test_registration.py` verifies 1:1 parity
+  between CMake scenario registrations and C++ implementations.
 - `generation/`: seeded production dungeon generation, boundaries, staircase
   reachability, entity invariants across a fixed seed corpus, and portable FNV-1a
   world-generation golden hashes (`generation.golden-hashes` vs `fixtures/generation_hashes.txt`).
@@ -166,7 +176,9 @@ On GCC/Clang Unix builds with sanitizer runtimes installed:
 ```sh
 cmake -S . -B build-sanitize -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DUMORIA_SANITIZERS=ON
 cmake --build build-sanitize --parallel
-UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ctest --test-dir build-sanitize --output-on-failure --parallel
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+  LSAN_OPTIONS=suppressions=tests/lsan.supp \
+  ctest --test-dir build-sanitize --output-on-failure --parallel
 ```
 
 With GCC, install the pinned report tool in a virtual environment using Python

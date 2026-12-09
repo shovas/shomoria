@@ -847,9 +847,6 @@ void playerGainSpells() {
     int new_spells = py.flags.new_spells_to_learn;
     int diff_spells = 0;
 
-    // TODO(cook) move access to `magic_spells[]` directly to the for loop it's used in, below?
-    Spell_t *spells = &magic_spells[py.misc.class_id - 1][0];
-
     int stat, offset;
 
     // Priests don't need light because they get spells from their god, so only
@@ -894,6 +891,7 @@ void playerGainSpells() {
     int spell_bank[31];
     uint32_t mask = 0x1;
 
+    Spell_t *spells = &magic_spells[py.misc.class_id - 1][0];
     for (int i = 0; spell_flag != 0u; mask <<= 1, i++) {
         if ((spell_flag & mask) != 0u) {
             spell_flag &= ~mask;
@@ -931,13 +929,13 @@ void playerGainSpells() {
                 py.flags.spells_learned_order[last_known] = (uint8_t) spell_bank[c];
                 last_known++;
 
-                for (; c <= spell_id - 1; c++) {
+                for (; c < spell_id - 1; c++) {
                     spell_bank[c] = spell_bank[c + 1];
                 }
 
                 spell_id--;
 
-                eraseLine(Coord_t{c + 1, 31});
+                eraseLine(Coord_t{spell_id + 2, 31});
                 displaySpellsList(spell_bank, spell_id, false, -1);
             } else {
                 terminalBellSound();
@@ -957,7 +955,7 @@ void playerGainSpells() {
             (void) snprintf(tmp_str, MORIA_MESSAGE_SIZE, "You have learned the prayer of %s.", spell_names[spell_bank[id] + offset]);
             printMessage(tmp_str);
 
-            for (; id <= spell_id - 1; id++) {
+            for (; id < spell_id - 1; id++) {
                 spell_bank[id] = spell_bank[id + 1];
             }
 
@@ -1555,6 +1553,7 @@ static int learnableSpells(Spell_t *msp_ptr, int new_spells) {
     int id = 0;
     uint32_t mask = 0x1;
 
+    Spell_t *spells = &magic_spells[py.misc.class_id - 1][0];
     for (int i = 0; spell_flag != 0u; mask <<= 1, i++) {
         if ((spell_flag & mask) != 0u) {
             spell_flag &= ~mask;

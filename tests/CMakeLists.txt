@@ -2,6 +2,12 @@ add_executable(umoria_unit_tests unit/unit_tests.cpp)
 target_link_libraries(umoria_unit_tests PRIVATE umoria_core)
 target_include_directories(umoria_unit_tests PRIVATE support)
 set_target_properties(umoria_unit_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(UMORIA_TEST_WARNING_FLAGS -Wall -Wextra)
+else ()
+    set(UMORIA_TEST_WARNING_FLAGS)
+endif ()
+target_compile_options(umoria_unit_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set(unit_scenarios rng dice bits numbers strings keypad geometry visibility scores clock player-magic game-core player-stat-tables inventory-core game-run-tables data-tables terminal-exit-message check-helper-errors)
 if (NOT WIN32)
     list(APPEND unit_scenarios paths)
@@ -20,11 +26,25 @@ set_tests_properties(unit.unknown-scenario PROPERTIES LABELS "unit" TIMEOUT 10)
 add_library(umoria_test_support STATIC support/memory_terminal.cpp support/game_driver.cpp support/world_builder.cpp support/game_invariants.cpp)
 target_link_libraries(umoria_test_support PUBLIC umoria_core)
 target_include_directories(umoria_test_support PUBLIC support)
-foreach (suite gameplay headless)
-    add_executable(umoria_${suite}_tests ${suite}/${suite}_tests.cpp support/fixed_clock.cpp)
-    target_link_libraries(umoria_${suite}_tests PRIVATE umoria_test_support)
-    set_target_properties(umoria_${suite}_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-endforeach ()
+target_compile_options(umoria_test_support PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
+add_executable(umoria_gameplay_tests
+    gameplay/gameplay_main.cpp
+    gameplay/gameplay_common.cpp
+    gameplay/gameplay_world.cpp
+    gameplay/gameplay_movement.cpp
+    gameplay/gameplay_items.cpp
+    gameplay/gameplay_magic.cpp
+    gameplay/gameplay_combat.cpp
+    gameplay/gameplay_stores.cpp
+    support/fixed_clock.cpp)
+target_link_libraries(umoria_gameplay_tests PRIVATE umoria_test_support)
+target_compile_options(umoria_gameplay_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
+set_target_properties(umoria_gameplay_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+add_executable(umoria_headless_tests headless/headless_tests.cpp support/fixed_clock.cpp)
+target_link_libraries(umoria_headless_tests PRIVATE umoria_test_support)
+target_compile_options(umoria_headless_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
+set_target_properties(umoria_headless_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 function(add_headless_test name target scenario)
     add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}"
         "-DPROGRAM=$<TARGET_FILE:${target}>" "-DSCENARIO=${scenario}" "-DNAME=${name}"
@@ -43,7 +63,7 @@ foreach (scenario
         trigger-trap-constitution-dart trigger-trap-constitution-dart-saps trigger-trap-constitution-dart-miss trigger-trap-unknown
         pickup-item-gold pickup-prompt-no pickup-prompt-yes pickup-overweight-no pickup-overweight-yes pickup-full-pack
         counted-movement invalid-counted-command alternate-control-command alternate-control-invalid wizard-toggle-command
-        movement-confused movement-stay movement-find-visible-monster movement-panel-transition movement-blocked-door movement-blocked-rubble movement-light-room movement-lit-doorway run-blind run-blocked run-find-blocked run-find-boundary-blocked run-find-edge-wall run-find-deep-left run-find-deep-right run-find-deep-both run-find-short-left run-find-short-right run-find-short-both run-find-short-none run-corner-cut run-corner-no-cut run-corner-examine-no-cut run-corner-potential run-nonadjacent-open run-open-area run-open-break-left run-open-break-right run-open-area-wall-change run-open-area-reverse-change run-safety-limit
+        movement-confused movement-stay movement-find-visible-monster movement-panel-transition movement-blocked-door movement-blocked-rubble movement-light-room movement-lit-doorway run-blind run-blocked run-find-blocked run-find-boundary-blocked run-find-edge-wall run-find-deep-left run-find-deep-right run-find-deep-both run-find-short-left run-find-short-right run-find-short-both run-find-short-none run-corner-cut run-corner-no-cut run-corner-examine-no-cut run-corner-potential run-nonadjacent-open run-open-area run-open-break-left run-open-break-right run-open-area-wall-change run-open-area-reverse-change run-safety-limit run-ignore-secret-door
         equipment-wield lamp-refill-not-lamp lamp-refill-no-oil lamp-refill-less-half lamp-refill-half lamp-refill-more-half lamp-refill-overflow examine-book-empty examine-book-wrong-class examine-book-blind examine-book-no-light examine-book-confused
         spell-phase-door mage-no-book mage-not-mage mage-blind mage-no-light mage-confused mage-cancel-book mage-cancel-spell mage-unknown mage-failure mage-faint-health mage-magic-missile mage-detect-monsters mage-light-area mage-cure-light mage-cure-poison mage-create-food mage-create-food-occupied mage-wall-to-mud mage-sleep-monster mage-speed-monster mage-haste-self mage-out-of-mana
         prayer-empty-pack prayer-no-holy-book prayer-non-priest prayer-blind prayer-no-light prayer-confused
@@ -97,7 +117,32 @@ add_headless_test(gameplay.store-command-branches umoria_gameplay_tests store-co
 add_headless_test(gameplay.store-sell-full umoria_gameplay_tests store-sell-full)
 add_headless_test(gameplay.store-sell-undesirable umoria_gameplay_tests store-sell-undesirable)
 add_headless_test(gameplay.store-sell-cancel umoria_gameplay_tests store-sell-cancel)
+add_headless_test(gameplay.store-sell-ration-insult umoria_gameplay_tests store-sell-ration-insult)
 add_headless_test(gameplay.store-purchase-pack-full umoria_gameplay_tests store-purchase-pack-full)
+add_headless_test(gameplay.recall-display umoria_gameplay_tests recall-display)
+add_headless_test(gameplay.cast-mage-book-1 umoria_gameplay_tests cast-mage-book-1)
+add_headless_test(gameplay.cast-mage-book-2 umoria_gameplay_tests cast-mage-book-2)
+add_headless_test(gameplay.cast-mage-book-3 umoria_gameplay_tests cast-mage-book-3)
+add_headless_test(gameplay.cast-mage-book-4 umoria_gameplay_tests cast-mage-book-4)
+add_headless_test(gameplay.monster-ai-and-attacks umoria_gameplay_tests monster-ai-and-attacks)
+add_headless_test(gameplay.ui-inventory-commands umoria_gameplay_tests ui-inventory-commands)
+add_headless_test(gameplay.throw-missiles-and-oil umoria_gameplay_tests throw-missiles-and-oil)
+add_headless_test(gameplay.item-description-corpus-ext umoria_gameplay_tests item-description-corpus-ext)
+add_headless_test(gameplay.store-haggle-cycles umoria_gameplay_tests store-haggle-cycles)
+add_headless_test(gameplay.ui-inventory-edges umoria_gameplay_tests ui-inventory-edges)
+add_headless_test(gameplay.throw-missiles-ext umoria_gameplay_tests throw-missiles-ext)
+add_headless_test(gameplay.monster-spells-and-movement umoria_gameplay_tests monster-spells-and-movement)
+add_headless_test(gameplay.store-auto-haggle-and-offers umoria_gameplay_tests store-auto-haggle-and-offers)
+add_headless_test(gameplay.monster-special-behaviors umoria_gameplay_tests monster-special-behaviors)
+add_headless_test(gameplay.spells-and-prayers-ext umoria_gameplay_tests spells-and-prayers-ext)
+add_headless_test(gameplay.spells-elements-and-detect umoria_gameplay_tests spells-elements-and-detect)
+add_headless_test(gameplay.monster-chasing-and-win umoria_gameplay_tests monster-chasing-and-win)
+add_headless_test(gameplay.ui-inventory-submenus umoria_gameplay_tests ui-inventory-submenus)
+add_headless_test(gameplay.identify-dungeon-symbols umoria_gameplay_tests identify-dungeon-symbols)
+add_headless_test(gameplay.store-maintenance-and-bargain umoria_gameplay_tests store-maintenance-and-bargain)
+add_headless_test(gameplay.wand-corpus-effects umoria_gameplay_tests wand-corpus-effects)
+add_headless_test(gameplay.store-haggle-complete umoria_gameplay_tests store-haggle-complete)
+set_tests_properties(gameplay.store-command-branches gameplay.store-sell-full gameplay.store-sell-undesirable gameplay.store-sell-cancel gameplay.store-sell-ration-insult gameplay.store-purchase-pack-full gameplay.recall-display gameplay.cast-mage-book-1 gameplay.cast-mage-book-2 gameplay.cast-mage-book-3 gameplay.cast-mage-book-4 gameplay.monster-ai-and-attacks gameplay.ui-inventory-commands gameplay.throw-missiles-and-oil gameplay.item-description-corpus-ext gameplay.store-haggle-cycles gameplay.ui-inventory-edges gameplay.throw-missiles-ext gameplay.monster-spells-and-movement gameplay.store-auto-haggle-and-offers gameplay.monster-special-behaviors gameplay.spells-and-prayers-ext gameplay.spells-elements-and-detect gameplay.monster-chasing-and-win gameplay.ui-inventory-submenus gameplay.identify-dungeon-symbols gameplay.store-maintenance-and-bargain gameplay.wand-corpus-effects gameplay.store-haggle-complete PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.game-store-maintenance-boundary umoria_gameplay_tests game-store-maintenance-boundary)
 add_headless_test(gameplay.game-start-eof-save umoria_gameplay_tests game-start-eof-save)
 add_headless_test(gameplay.game-start-eof-save-failure umoria_gameplay_tests game-start-eof-save-failure)
@@ -119,6 +164,7 @@ set_tests_properties(headless.unknown-scenario PROPERTIES LABELS "headless" TIME
 
 add_executable(umoria_builder_tests headless/builder_tests.cpp support/fixed_clock.cpp)
 target_link_libraries(umoria_builder_tests PRIVATE umoria_test_support)
+target_compile_options(umoria_builder_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set_target_properties(umoria_builder_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach (scenario entities bounds collisions inventory-capacity weight-capacity setup-phase dangling-reference field-catalog)
     add_headless_test(builder.${scenario} umoria_builder_tests ${scenario})
@@ -132,6 +178,7 @@ set_tests_properties(builder.unknown-scenario PROPERTIES LABELS "headless;builde
 
 add_executable(umoria_invariant_tests headless/invariant_tests.cpp support/fixed_clock.cpp)
 target_link_libraries(umoria_invariant_tests PRIVATE umoria_test_support)
+target_compile_options(umoria_invariant_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set_target_properties(umoria_invariant_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach (scenario valid inventory-weight player-reference object-reference monster-reference inventory-gap equipment-weight phasing-monster)
     add_headless_test(invariant.${scenario} umoria_invariant_tests ${scenario})
@@ -145,14 +192,16 @@ set_tests_properties(invariant.unknown-scenario PROPERTIES LABELS "headless;inva
 
 add_executable(umoria_generation_tests generation/dungeon_generation_tests.cpp support/fixed_clock.cpp)
 target_link_libraries(umoria_generation_tests PRIVATE umoria_test_support)
+target_compile_options(umoria_generation_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set_target_properties(umoria_generation_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach (scenario seed-1-level-1 seed-42-level-1 seed-2026-level-10 seed-12345-level-25 seed-98765-level-40 seed-corpus branch-corpus town-day-night golden-hashes)
-    add_headless_test(generation.${scenario} umoria_generation_tests ${scenario})
+    add_headless_test(generation.${scenario} umoria_generation_tests ${scenario} "-DTIMEOUT=55")
     set_tests_properties(generation.${scenario} PROPERTIES LABELS "headless;generation" TIMEOUT 60)
 endforeach ()
 
 add_executable(umoria_scenario_runner headless/scenario_runner.cpp support/fixed_clock.cpp)
 target_link_libraries(umoria_scenario_runner PRIVATE umoria_test_support)
+target_compile_options(umoria_scenario_runner PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set_target_properties(umoria_scenario_runner PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 foreach (scenario run-corridor interrupt)
     add_headless_test(scenario.${scenario} umoria_scenario_runner unused "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/scenarios/${scenario}.txt")
@@ -184,6 +233,9 @@ if (PYTHON_EXECUTABLE)
     add_test(NAME declarative.validation COMMAND "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_declarative_scenarios.py"
         --build-dir "${CMAKE_BINARY_DIR}")
     set_tests_properties(declarative.validation PROPERTIES LABELS "headless;declarative" TIMEOUT 60)
+    add_test(NAME meta.test-registration COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_test_registration.py")
+    set_tests_properties(meta.test-registration PROPERTIES LABELS "meta" TIMEOUT 10)
 endif ()
 
 # PTY facilities are Unix-specific. Portable logic tests still run on Windows.
@@ -198,6 +250,7 @@ if (UNIX)
         add_executable(umoria_${suite}_tests ${suite}/${suite}_tests.cpp)
         target_link_libraries(umoria_${suite}_tests PRIVATE umoria_core)
         target_include_directories(umoria_${suite}_tests PRIVATE support)
+        target_compile_options(umoria_${suite}_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
         set_target_properties(umoria_${suite}_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     endforeach ()
     function(add_terminal_test name target scenario)
@@ -247,8 +300,14 @@ if (UNIX)
         --exit-code 1 --expect "Unknown terminal scenario: unknown-scenario" -- "$<TARGET_FILE:umoria_terminal_tests>" unknown-scenario)
     set_tests_properties(terminal.unknown-scenario PROPERTIES LABELS "terminal" TIMEOUT 25)
     add_terminal_test(terminal.monochrome umoria_terminal_tests monochrome --term vt100)
-    add_terminal_test(cli.version umoria -v --expect "${umoria_version}")
-    add_terminal_test(cli.help umoria -h --expect "Usage:")
+    add_test(NAME cli.version COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --expect "${umoria_version}" -- "$<TARGET_FILE:umoria>" -v)
+    add_test(NAME cli.help COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --expect "Usage:" -- "$<TARGET_FILE:umoria>" -h)
     add_test(NAME cli.options COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -263,7 +322,6 @@ if (UNIX)
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --exit-code 255 --expect "Game seed must be a decimal number"
         -- "$<TARGET_FILE:umoria>" -s invalid)
-    set_tests_properties(cli.version cli.help cli.invalid-seed PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
     add_test(NAME cli.seed-out-of-range COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"

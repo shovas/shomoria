@@ -5,7 +5,7 @@ setup or a terminal session. Python's standard library validates the document;
 the C++ builders enforce engine limits and entity references.
 
 ```sh
-cmake --build build-test --parallel 4
+cmake --build build-test --parallel
 python3 tests/run_scenario.py --scenario tests/scenarios/healing-potion.json
 ctest --test-dir build-test -L declarative --output-on-failure
 ```

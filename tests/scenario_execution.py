@@ -1,5 +1,6 @@
 """Shared isolated execution for scripts, JSON scenarios, replay, and generators."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -91,10 +92,16 @@ class ScenarioExecutor:
     def prepare(self, work, selected_map, commands):
         work.mkdir(parents=True, exist_ok=True)
         resources = self.build / 'umoria'
-        shutil.copytree(resources / 'data', work / 'data')
-        shutil.copytree(ROOT / 'tests/fixtures', work / 'fixtures')
-        for name in ('scores.dat', 'LICENSE'):
-            shutil.copyfile(resources / name, work / name)
+        if os.name == 'nt':
+            shutil.copytree(resources / 'data', work / 'data')
+            shutil.copytree(ROOT / 'tests/fixtures', work / 'fixtures')
+            for name in ('scores.dat', 'LICENSE'):
+                shutil.copyfile(resources / name, work / name)
+        else:
+            os.symlink(resources / 'data', work / 'data', target_is_directory=True)
+            os.symlink(ROOT / 'tests/fixtures', work / 'fixtures', target_is_directory=True)
+            os.symlink(resources / 'LICENSE', work / 'LICENSE')
+            shutil.copyfile(resources / 'scores.dat', work / 'scores.dat')
         shutil.copyfile(selected_map, work / 'scenario-map.txt')
         (work / 'scenario.txt').write_text(commands, encoding='utf-8')
 
@@ -170,6 +177,6 @@ class ScenarioExecutor:
                 (work / 'stdout.jsonl').write_bytes(result.stdout)
                 (work / 'stderr.txt').write_bytes(result.stderr)
                 destination = Path(artifact_dir) if artifact_dir else self.build / 'scenario-failures' / uuid.uuid4().hex
-                shutil.copytree(work, destination)
+                shutil.copytree(work, destination, symlinks=False)
                 result.artifacts = destination
             return result

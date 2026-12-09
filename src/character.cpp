@@ -230,8 +230,8 @@ static void characterGetHistory() {
 
         current_cursor_position = cursor_end - cursor_start + 1;
 
-        if (current_cursor_position > 60) {
-            current_cursor_position = 60;
+        if (current_cursor_position >= 60) {
+            current_cursor_position = 59;
 
             while (history_block[cursor_start + current_cursor_position - 1] != ' ') {
                 current_cursor_position--;

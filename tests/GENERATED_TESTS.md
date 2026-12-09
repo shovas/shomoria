@@ -3,7 +3,7 @@
 Generate small, seeded scenarios and check them without a terminal:
 
 ```sh
-cmake --build build-test --parallel 4
+cmake --build build-test --parallel
 python3 tests/generate_scenarios.py --seed 42 --cases 100
 ctest --test-dir build-test -L generated --output-on-failure
 ```

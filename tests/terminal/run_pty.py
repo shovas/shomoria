@@ -38,12 +38,19 @@ if not command:
 
 with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     resources = Path(args.resources)
-    shutil.copytree(resources / 'data', Path(work) / 'data')
-    for name in ('LICENSE',) if args.omit_score_file else ('scores.dat', 'LICENSE'):
-        shutil.copy2(resources / name, Path(work) / name)
+    if os.name == 'nt':
+        shutil.copytree(resources / 'data', Path(work) / 'data')
+        for name in ('LICENSE',) if args.omit_score_file else ('scores.dat', 'LICENSE'):
+            shutil.copy2(resources / name, Path(work) / name)
+        shutil.copytree(args.fixtures, Path(work) / 'fixtures')
+    else:
+        os.symlink(resources / 'data', Path(work) / 'data', target_is_directory=True)
+        os.symlink(resources / 'LICENSE', Path(work) / 'LICENSE')
+        os.symlink(Path(args.fixtures).resolve(), Path(work) / 'fixtures', target_is_directory=True)
+        if not args.omit_score_file:
+            shutil.copy2(resources / 'scores.dat', Path(work) / 'scores.dat')
     if args.empty_score_file:
         (Path(work) / 'scores.dat').write_bytes(b'')
-    shutil.copytree(args.fixtures, Path(work) / 'fixtures')
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', args.rows, args.columns, 0, 0))
     env = dict(os.environ, TERM=args.term, LINES=str(args.rows), COLUMNS=str(args.columns), HOME=work, LC_ALL='C', TZ='UTC')

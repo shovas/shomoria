@@ -1,0 +1,777 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "gameplay_common.h"
+
+bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start) {
+    (void) driver;
+    (void) start;
+    if (name == "player-spell-learning") {
+        py.misc.class_id = 1;
+        py.misc.level = 50;
+        py.flags.new_spells_to_learn = 1;
+        for (uint8_t &order : py.flags.spells_learned_order)
+            order = 99;
+        py.inventory[0].category_id = TV_MAGIC_BOOK;
+        py.inventory[0].flags = 1u;
+        py.pack.unique_items = 1;
+        dg.floor[py.pos.y][py.pos.x].temporary_light = true;
+        driver.keys("a");
+        playerGainSpells();
+        CHECK((py.flags.spells_learnt & 1u) != 0u);
+        CHECK(py.flags.spells_learned_order[0] == 0 && py.flags.new_spells_to_learn == 0);
+        CHECK(py.misc.mana > 0);
+
+        py.flags.spells_learnt = 0;
+        py.flags.new_spells_to_learn = 1;
+        dg.floor[py.pos.y][py.pos.x].temporary_light = true;
+        driver.keys(std::string("z ") + ESCAPE);
+        playerGainSpells();
+        CHECK(py.flags.spells_learnt == 0u && py.flags.new_spells_to_learn == 1);
+
+        py.misc.class_id = 2;
+        py.flags.new_spells_to_learn = 1;
+        py.flags.spells_learnt = 0;
+        for (uint8_t &order : py.flags.spells_learned_order)
+            order = 99;
+        py.misc.mana = 0;
+        setRandomSeed(1701);
+        playerGainSpells();
+        CHECK(py.flags.spells_learnt != 0u && py.flags.new_spells_to_learn == 0);
+        CHECK(py.misc.mana > 0);
+
+        py.misc.class_id = 1;
+        py.flags.new_spells_to_learn = 1;
+        py.flags.blind = 1;
+        driver.keys(" ");
+        playerGainSpells();
+        CHECK(messageContains(driver, "can't see to read"));
+        py.flags.blind = 0;
+        py.flags.new_spells_to_learn = 1;
+        dg.floor[py.pos.y][py.pos.x].temporary_light = false;
+        dg.floor[py.pos.y][py.pos.x].permanent_light = false;
+        driver.keys(" ");
+        playerGainSpells();
+        CHECK(messageContains(driver, "no light to read by"));
+
+        py.flags.confused = 1;
+        driver.keys(" ");
+        playerGainSpells();
+        CHECK(messageContains(driver, "too confused"));
+        py.flags.confused = 0;
+
+        dg.floor[py.pos.y][py.pos.x].temporary_light = true;
+        py.pack.unique_items = 0;
+        py.flags.spells_learnt = 0;
+        py.flags.new_spells_to_learn = 1;
+        driver.keys(" ");
+        playerGainSpells();
+        CHECK(messageContains(driver, "missing a book"));
+
+        py.flags.new_spells_to_learn = 0;
+        driver.keys(" ");
+        playerGainSpells();
+        CHECK(messageContains(driver, "can't learn any new spells"));
+        return true;
+    }
+    if (name == "player-spell-count") {
+        driver.keys(std::string(100, ' '));
+        py.misc.class_id = 1;
+        py.misc.level = 50;
+        py.stats.used[PlayerAttr::A_INT] = 18;
+        py.flags.spells_learnt = 0;
+        py.flags.spells_forgotten = 1u;
+        py.flags.new_spells_to_learn = 0;
+        for (uint8_t &order : py.flags.spells_learned_order)
+            order = 99;
+        py.flags.spells_learned_order[0] = 0;
+        playerCalculateAllowedSpellsCount(PlayerAttr::A_INT);
+        CHECK((py.flags.spells_forgotten & 1u) == 0u && (py.flags.spells_learnt & 1u) != 0u);
+
+        int high_spell = 0;
+        while (high_spell < 31 && magic_spells[0][high_spell].level_required <= 1)
+            ++high_spell;
+        CHECK(high_spell < 31);
+        py.misc.level = 1;
+        py.flags.spells_learnt = 1u << high_spell;
+        py.flags.spells_forgotten = 0;
+        py.flags.spells_learned_order[0] = (uint8_t) high_spell;
+        playerCalculateAllowedSpellsCount(PlayerAttr::A_INT);
+        CHECK((py.flags.spells_learnt & (1u << high_spell)) == 0u);
+        CHECK((py.flags.spells_forgotten & (1u << high_spell)) != 0u);
+
+        int learned_order = 0;
+        py.flags.spells_learnt = 0;
+        py.flags.spells_forgotten = 0;
+        for (int spell = 0; spell < 31 && learned_order < 2; ++spell) {
+            if (magic_spells[0][spell].level_required <= 1) {
+                py.flags.spells_learnt |= 1u << spell;
+                py.flags.spells_learned_order[learned_order++] = (uint8_t) spell;
+            }
+        }
+        CHECK(learned_order == 2);
+        playerCalculateAllowedSpellsCount(PlayerAttr::A_INT);
+        CHECK(py.flags.spells_forgotten != 0u);
+
+        py.misc.level = 1;
+        py.stats.used[PlayerAttr::A_INT] = 3;
+        py.flags.spells_learnt = 0;
+        py.flags.spells_forgotten = 0;
+        py.flags.new_spells_to_learn = 0;
+        playerCalculateAllowedSpellsCount(PlayerAttr::A_INT);
+        return true;
+    }
+    if (name == "examine-book-empty" || name == "examine-book-wrong-class" || name == "examine-book-blind" || name == "examine-book-no-light" ||
+               name == "examine-book-confused") {
+        if (name != "examine-book-empty") {
+            int book_id = -1;
+            for (int i = 0; i < MAX_OBJECTS_IN_GAME; ++i)
+                if (game_objects[i].category_id == TV_MAGIC_BOOK) {
+                    book_id = i;
+                    break;
+                }
+            CHECK(book_id >= 0);
+            driver.world.inventory("item:" + std::to_string(book_id), 1);
+        }
+        if (name != "jam-door-monster-blocks")
+            driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        if (name == "examine-book-blind")
+            py.flags.blind = 1;
+        else if (name == "examine-book-no-light") {
+            py.inventory[PlayerEquipment::Light].misc_use = 0;
+            py.carrying_light = false;
+            dg.floor[py.pos.y][py.pos.x].temporary_light = false;
+            dg.floor[py.pos.y][py.pos.x].permanent_light = false;
+        } else if (name == "examine-book-confused")
+            py.flags.confused = 1;
+        driver.keys(name == "examine-book-wrong-class" ? "ba" : "b");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
+        if (name == "examine-book-empty")
+            CHECK(messageContains(driver, "You are not carrying any books."));
+        else if (name == "examine-book-wrong-class")
+            CHECK(messageContains(driver, "You do not understand the language."));
+        else if (name == "examine-book-blind")
+            CHECK(messageContains(driver, "You can't see to read your spell book!"));
+        else if (name == "examine-book-no-light")
+            CHECK(messageContains(driver, "You have no light to read by."));
+        else
+            CHECK(messageContains(driver, "You are too confused."));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-phase-door") {
+        driver.world.option("random_monsters", 0);
+        driver.world.inventory("item:318", 1);
+        for (int y = 3; y <= 15; ++y)
+            for (int x = 13; x <= 30; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        py.misc.class_id = 1;
+        driver.enableInvariantChecks();
+        py.misc.current_mana = py.misc.mana = 10;
+        py.stats.used[PlayerAttr::A_INT] = 18;
+        py.flags.spells_learnt = (uint32_t) (1u << 2);
+        py.flags.spells_worked = 0;
+        py.flags.spells_learned_order[0] = 2;
+        Coord_t start = py.pos;
+        int32_t initial_experience = py.misc.exp;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        setRandomSeed(13);
+        driver.keys("mac          ");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.y != start.y || py.pos.x != start.x);
+        CHECK(py.misc.current_mana == 8);
+        CHECK((py.flags.spells_worked & (uint32_t) (1u << 2)) != 0u);
+        CHECK(py.misc.exp > initial_experience);
+        checkGameInvariants();
+        return true;
+    }
+    if (name.rfind("mage-", 0) == 0) {
+        if (name == "mage-detect-monsters" || name == "mage-sleep-monster" || name == "mage-speed-monster")
+            driver.world.monster("kobold", py.pos.y, py.pos.x + 1, 1000, name == "mage-detect-monsters" ? 1000 : 0);
+        if (name == "mage-wall-to-mud")
+            driver.world.terrain(py.pos.y, py.pos.x + 1, "wall", 0);
+        bool needs_book = name != "mage-no-book";
+        bool is_cast = name == "mage-magic-missile" || name == "mage-failure" || name == "mage-faint-health" || name == "mage-cancel-spell" || name == "mage-cure-light" ||
+                       name == "mage-haste-self" || name == "mage-out-of-mana" || name == "mage-detect-monsters" || name == "mage-light-area" || name == "mage-cure-poison" ||
+                       name == "mage-create-food" || name == "mage-wall-to-mud" || name == "mage-sleep-monster" || name == "mage-speed-monster" ||
+                       name == "mage-create-food-occupied";
+        int book_id =
+            name == "mage-haste-self"                                  ? 321
+            : name == "mage-cure-poison" || name == "mage-wall-to-mud" ? 319
+            : name == "mage-create-food" || name == "mage-create-food-occupied" || name == "mage-sleep-monster" || name == "mage-speed-monster" || name == "mage-faint-health"
+                ? 320
+                : 318;
+        int spell_id = name == "mage-magic-missile" || name == "mage-failure" || name == "mage-cancel-spell" || name == "mage-out-of-mana" ? 0
+                       : name == "mage-detect-monsters"                                                                                    ? 1
+                       : name == "mage-light-area"                                                                                         ? 3
+                       : name == "mage-cure-light"                                                                                         ? 4
+                       : name == "mage-cure-poison"                                                                                        ? 11
+                       : name == "mage-create-food" || name == "mage-create-food-occupied"                                                 ? 16
+                       : name == "mage-wall-to-mud"                                                                                        ? 15
+                       : name == "mage-sleep-monster"                                                                                      ? 18
+                       : name == "mage-faint-health"                                                                                       ? 18
+                       : name == "mage-speed-monster"                                                                                      ? 23
+                       : name == "mage-haste-self"                                                                                         ? 27
+                                                                                                                                           : -1;
+        int level = name == "mage-cure-light"    ? 3
+                    : name == "mage-cure-poison" ? 5
+                    : name == "mage-create-food" || name == "mage-create-food-occupied" || name == "mage-wall-to-mud" || name == "mage-sleep-monster" || name == "mage-faint-health"
+                        ? 9
+                    : name == "mage-speed-monster" ? 17
+                    : name == "mage-haste-self"    ? 25
+                                                   : 1;
+        prepareMageSpell(driver, needs_book ? book_id : -1, is_cast ? spell_id : -1, level);
+        if (name == "mage-create-food-occupied") {
+            int object_id = popt();
+            inventoryItemCopyTo(21, game.treasure.list[object_id]);
+            dg.floor[py.pos.y][py.pos.x].treasure_id = (uint8_t) object_id;
+        }
+        if (name == "mage-not-mage")
+            py.misc.class_id = 0;
+        if (name == "mage-blind")
+            py.flags.blind = 1;
+        else if (name == "mage-confused")
+            py.flags.confused = 1;
+        else if (name == "mage-no-light") {
+            py.inventory[PlayerEquipment::Light].misc_use = 0;
+            py.carrying_light = false;
+            dg.floor[py.pos.y][py.pos.x].temporary_light = false;
+            dg.floor[py.pos.y][py.pos.x].permanent_light = false;
+        }
+        if (name == "mage-cure-light")
+            py.misc.current_hp = 1;
+        if (name == "mage-cure-poison")
+            py.flags.poisoned = 20;
+        if (name == "mage-out-of-mana" || name == "mage-faint-health")
+            py.misc.current_mana = 0;
+        if (name == "mage-failure") {
+            py.misc.level = 1;
+            py.stats.used[PlayerAttr::A_INT] = 3;
+        }
+        int target_monster_id = dg.floor[py.pos.y][py.pos.x + 1].creature_id;
+        int target_monster_speed = target_monster_id == 0 ? 0 : monsters[target_monster_id].speed;
+        int initial_hp = py.misc.current_hp;
+        int32_t initial_experience = py.misc.exp;
+        uint32_t spell_seed = name == "mage-failure" ? 1 : 13;
+        if (name == "mage-faint-health") {
+            int chance = spellChanceOfSuccess(spell_id);
+            int paralysis_range = 5 * magic_spells[py.misc.class_id - 1][spell_id].mana_required;
+            for (uint32_t seed = 1; seed < 100000; ++seed) {
+                setRandomSeed(seed);
+                int cast_roll = randomNumber(100);
+                (void) randomNumber(paralysis_range);
+                if (cast_roll >= chance && randomNumber(3) == 1) {
+                    spell_seed = seed;
+                    break;
+                }
+            }
+        }
+        setRandomSeed(spell_seed);
+
+        std::string keys = name == "mage-no-book" || name == "mage-not-mage" || name == "mage-blind" || name == "mage-no-light" || name == "mage-confused" ? "m"
+                           : name == "mage-cancel-book"                                        ? std::string("m") + '\x1b'
+                           : name == "mage-cancel-spell"                                       ? std::string("ma") + '\x1b'
+                           : name == "mage-faint-health"                                       ? "macy"
+                           : name == "mage-unknown"                                            ? "ma"
+                           : name == "mage-magic-missile" || name == "mage-failure"            ? "maa6"
+                           : name == "mage-detect-monsters"                                    ? "mab "
+                           : name == "mage-light-area"                                         ? "mad"
+                           : name == "mage-cure-light"                                         ? "mae"
+                           : name == "mage-cure-poison"                                        ? "mae"
+                           : name == "mage-create-food" || name == "mage-create-food-occupied" ? "maa"
+                           : name == "mage-wall-to-mud"                                        ? "mai6"
+                           : name == "mage-sleep-monster"                                      ? "mac"
+                           : name == "mage-speed-monster"                                      ? "mah6"
+                           : name == "mage-haste-self"                                         ? "mad"
+                                                                                               : "maay6";
+        driver.keys(keys);
+        DungeonStep result = driver.step();
+        if (name == "mage-no-book")
+            CHECK(driver.terminal.screenText().find("But you are not carrying any spell-books!") != std::string::npos);
+        else if (name == "mage-not-mage")
+            CHECK(messageContains(driver, "You can't cast spells!"));
+        else if (name == "mage-blind")
+            CHECK(messageContains(driver, "You can't see to read your spell book!"));
+        else if (name == "mage-no-light")
+            CHECK(messageContains(driver, "You have no light to read by."));
+        else if (name == "mage-confused")
+            CHECK(messageContains(driver, "You are too confused."));
+        else if (name == "mage-cancel-book")
+            CHECK(result == DungeonStep::ActionCompleted && py.misc.current_mana == 100);
+        else if (name == "mage-cancel-spell")
+            CHECK(result == DungeonStep::ActionCompleted && py.misc.current_mana == 100);
+        else if (name == "mage-unknown")
+            CHECK(messageContains(driver, "You don't know any spells in that book."));
+        else if (name == "mage-failure") {
+            CHECK(result == DungeonStep::TurnCompleted);
+            CHECK(messageContains(driver, "You failed to get the spell off!"));
+            CHECK(py.flags.spells_worked == 0u);
+        } else if (name == "mage-create-food-occupied") {
+            CHECK(result == DungeonStep::ActionCompleted && game.player_free_turn && py.misc.current_mana == 100);
+            CHECK(messageContains(driver, "There is already an object under you."));
+        } else if (name == "mage-faint-health") {
+            CHECK(result == DungeonStep::TurnCompleted && py.flags.paralysis > 0);
+            CHECK(messageContains(driver, "You have damaged your health!"));
+        } else {
+            CHECK(result == DungeonStep::TurnCompleted);
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_id)) != 0u);
+            CHECK(py.misc.exp > initial_experience);
+            if (name == "mage-magic-missile") {
+                CHECK(py.misc.current_mana < 100);
+                int32_t experience_after_first_cast = py.misc.exp;
+                int16_t mana_after_first_cast = py.misc.current_mana;
+                driver.keys("maa6");
+                CHECK(driver.step() == DungeonStep::TurnCompleted);
+                CHECK(py.misc.exp == experience_after_first_cast);
+                CHECK(py.misc.current_mana < mana_after_first_cast);
+            } else if (name == "mage-detect-monsters") {
+                int monster_id = dg.floor[py.pos.y][py.pos.x + 1].creature_id;
+                CHECK(monster_id != 0);
+                CHECK(monsters[monster_id].lit);
+            } else if (name == "mage-light-area")
+                CHECK(dg.floor[py.pos.y][py.pos.x].permanent_light);
+            else if (name == "mage-cure-light")
+                CHECK(py.misc.current_hp > initial_hp);
+            else if (name == "mage-cure-poison")
+                CHECK(py.flags.poisoned == 1);
+            else if (name == "mage-create-food")
+                CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id != 0 && game.treasure.list[dg.floor[py.pos.y][py.pos.x].treasure_id].id == config::dungeon::objects::OBJ_MUSH);
+            else if (name == "mage-wall-to-mud")
+                CHECK(dg.floor[py.pos.y][py.pos.x + 1].feature_id <= MAX_OPEN_SPACE);
+            else if (name == "mage-sleep-monster")
+                CHECK(target_monster_id != 0 && monsters[target_monster_id].sleep_count > 0);
+            else if (name == "mage-speed-monster")
+                CHECK(target_monster_id != 0 && monsters[target_monster_id].speed < target_monster_speed);
+            else if (name == "mage-haste-self")
+                CHECK(py.flags.fast > 0);
+            else
+                CHECK(py.misc.current_mana == 0 && py.flags.paralysis > 0);
+        }
+        checkGameInvariants();
+        return true;
+    }
+    if (name.rfind("prayer-", 0) == 0) {
+        driver.world.option("random_monsters", 0);
+        bool has_book = name != "prayer-empty-pack" && name != "prayer-no-holy-book" && name != "prayer-non-priest";
+        bool is_priest = name != "prayer-non-priest";
+        int spell_choice = prayerChoiceForScenario(name);
+        bool high_level_prayer = spell_choice >= 4 && name != "prayer-resist-heat-cold";
+        int book_id = 322;
+        if (name == "prayer-no-holy-book")
+            driver.world.inventory("dagger", 1);
+        else if (has_book)
+            driver.world.inventory("item:" + std::to_string(book_id), 1);
+        if (name == "prayer-remove-curse") {
+            driver.world.inventory("dagger", 1);
+            py.inventory[1].flags |= config::treasure::flags::TR_CURSED;
+        }
+        if (name == "prayer-create-food-occupied")
+            driver.world.object("ration", py.pos.y, py.pos.x, 1);
+        if (name == "prayer-blind-creature" || name == "prayer-blind-creature-cancel")
+            addCombatant(driver, "kobold", 20000, 1000);
+        if (has_book)
+            py.inventory[0].flags = (uint32_t) (1u << spell_choice);
+        py.misc.class_id = is_priest ? 2 : 0;
+        if (name == "prayer-resist-heat-cold")
+            py.misc.level = 10;
+        else if (high_level_prayer) {
+            py.misc.level = 40;
+            py.inventory[0].flags = (uint32_t) (1u << spell_choice);
+        }
+        py.misc.current_hp = 10;
+        py.misc.current_mana = py.misc.mana = 10;
+        if (high_level_prayer)
+            py.misc.current_mana = py.misc.mana = 100;
+        if (name == "prayer-fatigue")
+            py.misc.current_mana = 0;
+        py.stats.used[PlayerAttr::A_WIS] = 18;
+        if (name == "prayer-concentration") {
+            py.misc.level = 39;
+            py.misc.current_mana = 0;
+            py.misc.mana = 40;
+            py.stats.used[PlayerAttr::A_WIS] = 3;
+            py.inventory[0].flags = (uint32_t) (1u << spell_choice);
+        }
+        py.flags.spells_learnt = name == "prayer-no-prayers" ? 0u : (uint32_t) (1u << spell_choice);
+        py.flags.spells_worked = 0;
+        if (name == "prayer-repeat")
+            py.flags.spells_worked = (uint32_t) (1u << spell_choice);
+        py.flags.spells_learned_order[0] = (uint8_t) spell_choice;
+        if (name == "prayer-remove-fear")
+            py.flags.afraid = 20;
+        else if (name == "prayer-slow-poison" || name == "prayer-neutralize-poison" || name == "prayer-holy-word" || name == "prayer-holy-word-extend")
+            py.flags.poisoned = 10;
+        if (name == "prayer-holy-word" || name == "prayer-holy-word-extend")
+            py.flags.afraid = 10;
+        else if (name == "prayer-blind")
+            py.flags.blind = 10;
+        else if (name == "prayer-confused")
+            py.flags.confused = 10;
+        if (name == "prayer-no-light")
+            driver.world.terrain(py.pos.y, py.pos.x, "dark_floor", 0);
+        if (name == "prayer-cure-light-wounds")
+            py.misc.current_hp = 10;
+        else if (name == "prayer-cure-medium" || name == "prayer-cure-serious" || name == "prayer-cure-critical" || name == "prayer-heal" || name == "prayer-holy-word" ||
+                 name == "prayer-holy-word-extend")
+            py.misc.current_hp = 1;
+        if (name == "prayer-holy-word-extend")
+            py.flags.invulnerability = 4;
+        int32_t initial_experience = py.misc.exp;
+        if (name == "prayer-empty-pack") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "But you are not carrying anything!"));
+        } else if (name == "prayer-no-holy-book") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "You are not carrying any Holy Books!"));
+        } else if (name == "prayer-non-priest") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "Pray hard enough and your prayers may be answered."));
+        } else if (name == "prayer-blind") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "You can't see to read your prayer!"));
+        } else if (name == "prayer-no-light") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "You have no light to read by."));
+        } else if (name == "prayer-confused") {
+            preparePrayerAction(driver, 13, "p          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "You are too confused."));
+        } else if (name == "prayer-cancel-book") {
+            preparePrayerAction(driver, 13, "p\033          ", DungeonStep::ActionCompleted);
+            CHECK(game.player_free_turn);
+        } else if (name == "prayer-no-prayers") {
+            preparePrayerAction(driver, 13, "pa          ", DungeonStep::ActionCompleted);
+            CHECK(messageContains(driver, "You don't know any prayers in that book."));
+        } else if (name == "prayer-cancel-spell") {
+            preparePrayerAction(driver, 13, "pa\033          ", DungeonStep::ActionCompleted);
+            CHECK(game.player_free_turn);
+        } else if (name == "prayer-cure-light-wounds") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.misc.current_hp > 10 && py.misc.current_hp <= py.misc.max_hp);
+            CHECK(py.misc.current_mana == 8);
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << 1)) != 0u);
+            CHECK(py.misc.exp > initial_experience);
+        } else if (name == "prayer-remove-fear") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.afraid <= 1 && py.misc.current_mana < 10);
+        } else if (name == "prayer-bless") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.blessed > 0 && py.misc.current_mana < 10);
+        } else if (name == "prayer-resist-heat-cold") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.heat_resistance > 0 && py.flags.cold_resistance > 0);
+        } else if (name == "prayer-fatigue") {
+            preparePrayerAction(driver, 13, "paay          ");
+            CHECK(py.misc.current_mana == 0 && py.flags.paralysis > 0);
+            CHECK(messageContains(driver, "You faint from fatigue!"));
+        } else if (name == "prayer-concentration") {
+            preparePrayerAction(driver, 1, "paay          ");
+            CHECK(py.misc.current_mana == 0);
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) == 0u);
+            CHECK(messageContains(driver, "You lost your concentration!"));
+        } else if (name == "prayer-detect-evil") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-call-light") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-find-traps" || name == "prayer-find-doors") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-chant") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.blessed > 0);
+        } else if (name == "prayer-slow-poison") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.poisoned > 0 && py.flags.poisoned <= 5);
+        } else if (name == "prayer-blind-creature") {
+            preparePrayerAction(driver, 13, "paa6          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-blind-creature-cancel" || name == "prayer-orb-cancel") {
+            preparePrayerAction(driver, 13, "paa\033          ", DungeonStep::ActionCompleted);
+            CHECK(game.player_free_turn);
+        } else if (name == "prayer-repeat") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.misc.exp == initial_experience);
+        } else if (name == "prayer-portal") {
+            Coord_t start = py.pos;
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.pos.y != start.y || py.pos.x != start.x);
+        } else if (name == "prayer-cure-medium" || name == "prayer-cure-serious" || name == "prayer-cure-critical") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.misc.current_hp > 1 && py.misc.current_hp <= py.misc.max_hp);
+        } else if (name == "prayer-sanctuary") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-create-food") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id != 0);
+        } else if (name == "prayer-create-food-occupied") {
+            int mana = py.misc.current_mana;
+            preparePrayerAction(driver, 13, "paa          ", DungeonStep::ActionCompleted);
+            CHECK(game.player_free_turn && py.misc.current_mana == mana);
+            CHECK(messageContains(driver, "There is already an object under you."));
+        } else if (name == "prayer-remove-curse") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.inventory[1].flags & config::treasure::flags::TR_CURSED) == 0u);
+        } else if (name == "prayer-neutralize-poison") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.poisoned == 1);
+        } else if (name == "prayer-orb") {
+            preparePrayerAction(driver, 13, "paa6          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-earthquake") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-turn-undead" || name == "prayer-dispel-undead" || name == "prayer-dispel-evil") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-prayer") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.blessed > 0);
+        } else if (name == "prayer-sense-invisible") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.detect_invisible > 0);
+        } else if (name == "prayer-protect-evil") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.flags.protect_evil > 0);
+        } else if (name == "prayer-map-area") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK((py.flags.spells_worked & (uint32_t) (1u << spell_choice)) != 0u);
+        } else if (name == "prayer-heal") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.misc.current_hp == py.misc.max_hp);
+        } else if (name == "prayer-glyph") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id != 0);
+        } else if (name == "prayer-holy-word" || name == "prayer-holy-word-extend") {
+            preparePrayerAction(driver, 13, "paa          ");
+            CHECK(py.misc.current_hp == py.misc.max_hp);
+            CHECK(py.flags.afraid <= 1 && py.flags.poisoned <= 1);
+            CHECK(py.flags.invulnerability == (name == "prayer-holy-word-extend" ? 4 : 3));
+        }
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "cast-mage-book-1" || name == "cast-mage-book-2" || name == "cast-mage-book-3" || name == "cast-mage-book-4") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        py.misc.class_id = 1; // Mage
+        py.misc.level = 40;
+        py.stats.used[PlayerAttr::A_INT] = 118;
+        py.stats.modified[PlayerAttr::A_INT] = 118;
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+        py.flags.spells_learnt = 0x7FFFFFFFu;
+        py.misc.max_hp = 500;
+        py.misc.current_hp = 200;
+
+        int book_item = name == "cast-mage-book-1" ? 318
+                      : name == "cast-mage-book-2" ? 319
+                      : name == "cast-mage-book-3" ? 320
+                                                   : 321;
+        driver.world.inventory("item:" + std::to_string(book_item), 1, 1);
+
+        auto findSlot = [](int category) -> char {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == category)
+                    return (char) ('a' + i);
+            return 'a';
+        };
+        auto castOne = [&](const std::string &cmd) {
+            driver.keys(cmd);
+            (void) driver.step();
+        };
+
+        if (name == "cast-mage-book-1") {
+            driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 3, 200, 500);
+            driver.world.object("item:369", py.pos.y, py.pos.x + 1, 1); // secret door
+            driver.world.terrain(py.pos.y, py.pos.x - 1, "dark_floor", 0);
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            std::string b(1, findSlot(TV_MAGIC_BOOK));
+            // Cast non-teleport spells first, then Phase Door last so player stays lit.
+            castOne("m" + b + "a6");
+            castOne("m" + b + "b ");
+            castOne("m" + b + "d");
+            castOne("m" + b + "e");
+            castOne("m" + b + "f");
+            castOne("m" + b + "g6");
+            castOne("m" + b + "c");
+            CHECK(py.flags.spells_worked != 0);
+        } else if (name == "cast-mage-book-2") {
+            driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 2, 200, 500);
+            driver.world.object("closed_door", py.pos.y + 1, py.pos.x, 1);
+            driver.world.terrain(py.pos.y, py.pos.x + 5, "wall", 1);
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            py.flags.poisoned = 5;
+            inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Wield]);
+            py.equipment_count++;
+            py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
+            py.inventory[PlayerEquipment::Wield].identification |= config::identification::ID_DAMD;
+            py.inventory[PlayerEquipment::Wield].flags |= config::treasure::flags::TR_CURSED;
+            std::string b(1, findSlot(TV_MAGIC_BOOK));
+            castOne("m" + b + "e");
+            CHECK(py.flags.poisoned <= 1);
+            castOne("m" + b + "g");
+            CHECK((py.inventory[PlayerEquipment::Wield].flags & config::treasure::flags::TR_CURSED) == 0);
+            castOne("m" + b + "a6");
+            castOne("m" + b + "b6");
+            castOne("m" + b + "c");
+            castOne("m" + b + "d6");
+            castOne("m" + b + "h6");
+            castOne("m" + b + "i6");
+            castOne("m" + b + "f");
+        } else if (name == "cast-mage-book-3") {
+            driver.world.inventory("item:270", 1, 1); // wand
+            driver.world.inventory("item:185", 1, 0); // unidentified scroll
+            driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 2, 200, 500);
+            driver.world.monster("green_naga", py.pos.y, py.pos.x + 4, 200, 500);
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == TV_WAND)
+                    py.inventory[i].misc_use = 0;
+            std::string b(1, findSlot(TV_MAGIC_BOOK));
+            std::string w(1, findSlot(TV_WAND));
+            std::string s(1, findSlot(TV_SCROLL1));
+            castOne("m" + b + "a");
+            castOne("m" + b + "b" + w);
+            castOne("m" + b + "c");
+            castOne("m" + b + "d6");
+            castOne("m" + b + "e" + s);
+            castOne("m" + b + "f");
+            castOne("m" + b + "g6  ");
+            castOne("m" + b + "h6  ");
+            CHECK(py.misc.current_mana < 500);
+        } else {
+            driver.world.inventory("item:270", 1, 1); // wand
+            driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 2, 200, 500);
+            driver.world.monster("green_naga", py.pos.y, py.pos.x + 4, 200, 500);
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == TV_WAND)
+                    py.inventory[i].misc_use = 0;
+            std::string b(1, findSlot(TV_MAGIC_BOOK));
+            std::string w(1, findSlot(TV_WAND));
+            castOne("m" + b + "d");
+            castOne("m" + b + "a6");
+            castOne("m" + b + "b" + w);
+            castOne("m" + b + "c6");
+            castOne("m" + b + "e6");
+            castOne("m" + b + "f");
+            castOne("m" + b + "gc");
+            CHECK(py.flags.spells_worked != 0);
+        }
+        return true;
+    }
+    if (name == "spells-and-prayers-ext") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 2, 200, 500);
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 4, 200, 500);
+        driver.world.monster("skeleton_orc", py.pos.y + 2, py.pos.x, 200, 500);
+        // Wand of Drain Life (283), Wand of Clone Monster (275), Wand of Acid Balls (288)
+        int drain_wand = -1, clone_wand = -1, acid_wand = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_WAND) {
+                std::string n = game_objects[id].name;
+                if (n.find("Drain Life") != std::string::npos)
+                    drain_wand = id;
+                else if (n.find("Clone Monster") != std::string::npos)
+                    clone_wand = id;
+                else if (n.find("Acid Balls") != std::string::npos)
+                    acid_wand = id;
+            }
+        }
+        if (drain_wand >= 0)
+            driver.world.inventory("item:" + std::to_string(drain_wand), 1, 1);
+        if (clone_wand >= 0)
+            driver.world.inventory("item:" + std::to_string(clone_wand), 1, 1);
+        if (acid_wand >= 0)
+            driver.world.inventory("item:" + std::to_string(acid_wand), 1, 1);
+        // Scroll of Mass Genocide (222) and Staff of Earthquakes (260)
+        int mass_gen = -1, eq_staff = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            std::string n = game_objects[id].name;
+            if (game_objects[id].category_id == TV_SCROLL1 && n.find("Mass Genocide") != std::string::npos)
+                mass_gen = id;
+            if (game_objects[id].category_id == TV_STAFF && n.find("Earthquakes") != std::string::npos)
+                eq_staff = id;
+        }
+        if (mass_gen >= 0)
+            driver.world.inventory("item:" + std::to_string(mass_gen), 1, 1);
+        if (eq_staff >= 0)
+            driver.world.inventory("item:" + std::to_string(eq_staff), 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            if (py.inventory[i].category_id == TV_WAND || py.inventory[i].category_id == TV_STAFF)
+                py.inventory[i].misc_use = 10;
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            std::string slot(1, (char) ('a' + i));
+            if (py.inventory[i].category_id == TV_WAND) {
+                driver.keys("a" + slot + "6 ");
+                (void) driver.step();
+            } else if (py.inventory[i].category_id == TV_STAFF) {
+                driver.keys("u" + slot + " ");
+                (void) driver.step();
+            } else if (py.inventory[i].category_id == TV_SCROLL1) {
+                driver.keys("r" + slot + " ");
+                (void) driver.step();
+            }
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "spells-elements-and-detect") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.object("ration", py.pos.y, py.pos.x + 1, 1);
+        driver.world.object("item:365", py.pos.y, py.pos.x - 1, 1); // gold
+        driver.world.monster("red_dragon_bat", py.pos.y, py.pos.x + 2, 200, 500);
+        driver.world.monster("white_dragon_bat", py.pos.y, py.pos.x + 3, 200, 500);
+        driver.world.monster("green_dragon_bat", py.pos.y, py.pos.x + 4, 200, 500);
+        driver.world.monster("blue_dragon_bat", py.pos.y, py.pos.x + 5, 200, 500);
+        // Exercise staff of darkness, staff of detect invisible, staff of mapping, wand of lightning/fire/frost/acid balls
+        const char *staff_names[] = {"Darkness", "Detect Invisible", "Mapping", "Treasures", "Object Location", "Traps", "Door/Stair"};
+        for (const char *sname : staff_names) {
+            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+                if (game_objects[id].category_id == TV_STAFF && std::string(game_objects[id].name).find(sname) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        const char *wand_names[] = {"Lightning Balls", "Frost Balls", "Fire Balls", "Acid Bolts"};
+        for (const char *wname : wand_names) {
+            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+                if (game_objects[id].category_id == TV_WAND && std::string(game_objects[id].name).find(wname) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].misc_use = 10;
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            std::string slot(1, (char) ('a' + i));
+            if (py.inventory[i].category_id == TV_STAFF) {
+                driver.keys("u" + slot + "  ");
+                (void) driver.step();
+            } else if (py.inventory[i].category_id == TV_WAND) {
+                driver.keys("a" + slot + "6  ");
+                (void) driver.step();
+            }
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    return false;
+}

@@ -10,17 +10,6 @@
 #include <sys/stat.h>
 #endif
 
-static void setTestEnvironment(const char *name, const char *value) {
-#ifdef _WIN32
-    (void) _putenv_s(name, value == nullptr ? "" : value);
-#else
-    if (value == nullptr)
-        (void) unsetenv(name);
-    else
-        (void) setenv(name, value, 1);
-#endif
-}
-
 static bool createTestDirectory(const char *path) {
 #ifdef _WIN32
     return _mkdir(path) == 0;

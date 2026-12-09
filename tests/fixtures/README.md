@@ -34,3 +34,13 @@ Gameplay tests now use an in-memory terminal. The fixture-generation command abo
 still works with the PTY wrapper, but no terminal is needed by the executable.
 The save scenario intentionally retains its original fixture state; the turn-based
 driver initializes additional player defaults only for command-driven scenarios.
+
+`generation_hashes.txt` records portable FNV-1a hashes of `dg.floor`, monster,
+and treasure state across fixed dungeon-generation seeds and depths, verified by
+`generation.golden-hashes`. Only regenerate it for an intentional, verified
+change to world generation:
+
+```sh
+UMORIA_REGEN_GOLDEN_FILE=tests/fixtures/generation_hashes.txt \
+  ./build-test/tests/umoria_generation_tests golden-hashes
+```

@@ -94,6 +94,15 @@ To perform an out-of-source build, type the following:
 As with the macOS/Linux builds, all files will be installed into an `umoria` directory.
 
 
+## Testing
+
+See [tests/README.md](tests/README.md) for the CTest suite, scenario runners,
+sanitizers, and coverage instructions, or use the tiered test runner:
+
+    $ python3 tests/run_tests.py --mode quick
+    $ python3 tests/run_tests.py --mode normal
+
+
 ## Historical Documents
 
 Most of the original document files included in the Umoria 5.6 sources have

@@ -25,7 +25,7 @@ static bool isReachableFloor(Coord_t coord) {
     return dg.floor[coord.y][coord.x].feature_id <= MAX_CAVE_FLOOR;
 }
 
-static void generateAndCheck(GameDriver &driver, const GenerationCase &test_case) {
+static void generateAndCheck(const GenerationCase &test_case) {
     seedsInitialize(test_case.seed);
     dg.current_level = (int16_t) test_case.level;
     dg.game_turn = 100;
@@ -176,9 +176,9 @@ static void fnvMixU32(uint64_t &h, uint32_t v) {
 }
 
 static PortableWorldHash hashGeneratedWorld(uint32_t seed, int16_t level) {
-    std::memset(&game, 0, sizeof(game));
-    std::memset(&py, 0, sizeof(py));
-    std::memset(&dg, 0, sizeof(dg));
+    game = Game_t{};
+    py = Player_t{};
+    dg = Dungeon_t{};
     std::memset(stores, 0, sizeof(stores));
     std::memset(monsters, 0, sizeof(monsters));
     std::memset(sorted_objects, 0, sizeof(sorted_objects));
@@ -348,7 +348,7 @@ static void test(const std::string &name) {
 
     if (name == "seed-corpus") {
         for (const auto &test_case : cases)
-            generateAndCheck(driver, test_case);
+            generateAndCheck(test_case);
         return;
     }
 
@@ -356,7 +356,7 @@ static void test(const std::string &name) {
         std::ostringstream expected;
         expected << "seed-" << test_case.seed << "-level-" << test_case.level;
         if (name == expected.str()) {
-            generateAndCheck(driver, test_case);
+            generateAndCheck(test_case);
             return;
         }
     }
