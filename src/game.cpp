@@ -6,7 +6,10 @@
 // Game initialization and maintenance related functions
 
 #include "headers.h"
+
+#include <cstdlib>
 #include "version.h"
+#include "terminal.h"
 
 // holds the previous rnd state
 static uint32_t old_seed;
@@ -320,10 +323,11 @@ bool getAllDirections(const char *prompt, int &direction) {
 }
 
 // Restore the terminal and exit
-void exitProgram() {
+[[noreturn]] void exitProgram() {
     flushInputBuffer();
     terminalRestore();
-    exit(0);
+    terminalBackend().exitGame();
+    std::abort();
 }
 
 // Abort the program with a message displayed on the terminal.
@@ -334,5 +338,5 @@ void abortProgram(const char *msg) {
     printf("Program was manually aborted with the message:\n");
     printf("%s\n", msg);
 
-    exit(0);
+    terminalBackend().exitGame();
 }

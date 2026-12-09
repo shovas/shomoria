@@ -1,0 +1,29 @@
+{
+  "fixture": "corridor.txt",
+  "seed": 123,
+  "player": {
+    "position": [9, 22],
+    "max_hp": 50,
+    "hp": 17,
+    "gold": 1234,
+    "poisoned": 3,
+    "inventory": [{"kind": "ration", "count": 2}, {"kind": "healing_potion", "count": 3}]
+  },
+  "terrain": [{"at": [9, 22], "kind": "floor"}, {"at": [8, 21], "kind": "wall"}],
+  "objects": [{"kind": "ration", "at": [8, 23], "count": 4}],
+  "monsters": [{"kind": "giant_white_centipede", "at": [8, 25], "hp": 9, "sleep": 500}],
+  "expect": {
+    "position": [9, 22],
+    "hp": 17,
+    "max_hp": 50,
+    "gold": 1234,
+    "poisoned": 3,
+    "inventory_count": 5,
+    "inventory_stacks": 2,
+    "inventory": {"ration": 2, "healing_potion": 3},
+    "terrain": [{"at": [8, 21], "kind": "wall"}, {"at": [9, 22], "kind": "floor"}],
+    "objects": [{"kind": "ration", "at": [8, 23], "count": 4}],
+    "monster_count": 1,
+    "monsters": [{"kind": "giant_white_centipede", "at": [8, 25], "hp": 9, "sleep": 500}]
+  }
+}

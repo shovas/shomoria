@@ -105,8 +105,10 @@ set(
         ${source_dir}/wizard.h
         ${source_dir}/config.cpp
         ${source_dir}/helpers.cpp
+        ${source_dir}/clock.cpp
         ${source_dir}/rng.cpp
-        ${source_dir}/main.cpp
+        ${source_dir}/input.cpp
+        ${source_dir}/input.h
         ${source_dir}/data_creatures.cpp
         ${source_dir}/data_player.cpp
         ${source_dir}/data_recall.cpp
@@ -153,6 +155,8 @@ set(
         ${source_dir}/ui.cpp
         ${source_dir}/ui_inventory.cpp
         ${source_dir}/ui_io.cpp
+        ${source_dir}/terminal.h
+        ${source_dir}/terminal_curses.cpp
         ${source_dir}/wizard.cpp
 )
 
@@ -234,7 +238,10 @@ endforeach ()
 set(resources ${data_files} ${support_files})
 
 # Also add resources to the target so they are visible in the IDE
-add_executable(umoria ${source_files} ${resources})
+add_library(umoria_core STATIC ${source_files})
+target_include_directories(umoria_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_executable(umoria ${source_dir}/main.cpp ${resources})
+target_link_libraries(umoria PRIVATE umoria_core)
 
 
 #
@@ -267,4 +274,29 @@ else ()
 endif ()
 
 include_directories(${CURSES_INCLUDE_DIR})
-target_link_libraries(umoria ${CURSES_LIBRARIES})
+target_link_libraries(umoria_core PUBLIC ${CURSES_LIBRARIES})
+
+option(UMORIA_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+if (UMORIA_SANITIZERS)
+    if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
+        target_compile_options(umoria_core PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_libraries(umoria_core PUBLIC -fsanitize=address,undefined)
+    else ()
+        message(FATAL_ERROR "UMORIA_SANITIZERS requires GCC or Clang on a Unix platform")
+    endif ()
+endif ()
+
+option(UMORIA_COVERAGE "Instrument GCC builds for gcov coverage reports" OFF)
+if (UMORIA_COVERAGE)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT WIN32)
+        target_compile_options(umoria_core PUBLIC --coverage -O0 -g)
+        target_link_libraries(umoria_core PUBLIC --coverage)
+    else ()
+        message(FATAL_ERROR "UMORIA_COVERAGE requires GCC on a Unix platform")
+    endif ()
+endif ()
+
+include(CTest)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()

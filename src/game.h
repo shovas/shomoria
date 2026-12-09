@@ -90,7 +90,7 @@ int getRandomDirection();
 bool getDirectionWithMemory(char *prompt, int &direction);
 bool getAllDirections(const char *prompt, int &direction);
 
-void exitProgram();
+[[noreturn]] void exitProgram();
 void abortProgram(const char *msg);
 
 // game object management
@@ -107,7 +107,7 @@ void outputRandomLevelObjectsToFile();
 bool outputPlayerCharacterToFile(char *filename);
 
 // game death
-void endGame();
+[[noreturn]] void endGame();
 
 // save/load
 bool saveGame();
@@ -117,3 +117,15 @@ void setFileptr(FILE *file);
 // game_run.cpp
 // (includes the playDungeon() main game loop)
 void startMoria(uint32_t seed, bool start_new_game, bool roguelike_keys);
+
+// A session retains command bookkeeping across bounded advances.
+struct DungeonSession {
+    char last_command = 0;
+    int find_count = 0;
+    bool turn_prepared = false;
+    bool random_monsters = true; // Normal play enables spawning; small test worlds may opt out.
+};
+enum class DungeonStep { NeedsInput, ActionCompleted, TurnCompleted, LevelChanged, Exited };
+void initializeDungeonAllocationTables();
+void initializeDungeonSession(DungeonSession &session);
+DungeonStep advanceDungeonSession(DungeonSession &session, bool wait_for_input = true);

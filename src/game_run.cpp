@@ -6,6 +6,8 @@
 // Run the game: the main loop
 
 #include "headers.h"
+#include "input.h"
+#include "terminal.h"
 
 static void playDungeon();
 
@@ -25,6 +27,21 @@ static void dungeonGoDownLevel();
 static void dungeonJamDoor();
 static void inventoryRefillLamp();
 
+char normalizeCommandInput(char command, bool roguelike_keys) {
+    unsigned char input_code = (unsigned char) command;
+    if (input_code >= KEYPAD_RUN_BASE + 1 && input_code <= KEYPAD_RUN_BASE + 9 && input_code != KEYPAD_RUN_BASE + 5) {
+        static const char run_commands[] = " BJNH LYKU";
+        return run_commands[input_code - KEYPAD_RUN_BASE];
+    }
+    return roguelike_keys ? command : originalCommands(command);
+}
+
+void initializeDungeonAllocationTables() {
+    initializeMonsterLevels();
+    initializeTreasureLevels();
+}
+
+
 void startMoria(uint32_t seed, bool start_new_game, bool roguelike_keys) {
     // Start the game with Roguelike keys (disabled by default)
     // NOTE: this will be overridden by the game save file.
@@ -39,8 +56,7 @@ void startMoria(uint32_t seed, bool start_new_game, bool roguelike_keys) {
     seedsInitialize(seed);
 
     // Init monster and treasure levels for allocate
-    initializeMonsterLevels();
-    initializeTreasureLevels();
+    initializeDungeonAllocationTables();
 
     // Init the store inventories
     storeInitializeOwners();
@@ -591,11 +607,7 @@ static void playerUpdatePoisonedState() {
             damage = ((dg.game_turn % 2) == 0 ? 1 : 0);
             break;
         case 4:
-        case 5:
             damage = ((dg.game_turn % 3) == 0 ? 1 : 0);
-            break;
-        case 6:
-            damage = ((dg.game_turn % 4) == 0 ? 1 : 0);
             break;
         default:
             damage = 0;
@@ -993,10 +1005,6 @@ static int getCommandRepeatCount(char &last_input_command) {
 }
 
 static char parseAlternateCtrlInput(char last_input_command) {
-    if (game.command_count > 0) {
-        printCharacterMovementState();
-    }
-
     if (getCommand("Control-", last_input_command)) {
         if (last_input_command >= 'A' && last_input_command <= 'Z') {
             last_input_command -= 'A' - 1;
@@ -1014,7 +1022,7 @@ static char parseAlternateCtrlInput(char last_input_command) {
 }
 
 // Accept a command and execute it
-static void executeInputCommands(char &command, int &find_count) {
+static void executeInputCommand(char &command, int &find_count) {
     char last_input_command = command;
 
     // Accept a command and execute it
@@ -1069,9 +1077,7 @@ static void executeInputCommands(char &command, int &find_count) {
             panelMoveCursor(py.pos);
 
             // Commands are always converted to rogue form. -CJS-
-            if (!config::options::use_roguelike_keys) {
-                last_input_command = originalCommands(last_input_command);
-            }
+            last_input_command = normalizeCommandInput(last_input_command, config::options::use_roguelike_keys);
 
             if (repeat_count > 0) {
                 if (!validCountCommand(last_input_command)) {
@@ -1101,7 +1107,7 @@ static void executeInputCommands(char &command, int &find_count) {
         } else if (game.command_count != 0) {
             game.command_count--;
         }
-    } while (game.player_free_turn && !dg.generate_new_level && (eof_flag == 0));
+    } while (false);
 
     command = last_input_command;
 }
@@ -1151,9 +1157,6 @@ static char originalCommands(char command) {
                         break;
                     case 9:
                         command = 'U';
-                        break;
-                    default:
-                        command = ' ';
                         break;
                 }
             } else {
@@ -1240,9 +1243,6 @@ static char originalCommands(char command) {
                         break;
                     case 9:
                         command = CTRL_KEY('U');
-                        break;
-                    default:
-                        command = ' ';
                         break;
                 }
             } else {
@@ -1371,9 +1371,6 @@ static bool moveWithoutPickup(char *command) {
                 break;
             case 9:
                 cmd = 'u';
-                break;
-            default:
-                cmd = '~';
                 break;
         }
     } else {
@@ -2284,14 +2281,13 @@ static void inventoryRefillLamp() {
 }
 
 // Main procedure for dungeon. -RAK-
-static void playDungeon() {
+void initializeDungeonSession(DungeonSession &session) {
     // Note: There is a lot of preliminary magic going on here at first
     playerInitializePlayerLight();
     playerUpdateMaxDungeonDepth();
     resetDungeonFlags();
 
-    // Initialize find counter to `0`
-    int find_count = 0;
+    session = DungeonSession{};
 
     // Ensure we display the panel. Used to do this with a global var. -CJS-
     dg.panel.row = dg.panel.col = -1;
@@ -2311,14 +2307,14 @@ static void playDungeon() {
 
     // Print the depth
     printCharacterCurrentDepth();
+}
 
-    // Note: yes, this last input command needs to be persisted
-    // over different iterations of the main loop below -MRC-
-    char last_input_command = {0};
-
-    // Loop until dead,  or new level
-    // Exit when `dg.generate_new_level` and `eof_flag` are both set
-    do {
+DungeonStep advanceDungeonSession(DungeonSession &session, bool wait_for_input) {
+    if (eof_flag != 0 || game.character_is_dead || game.character_saved)
+        return DungeonStep::Exited;
+    if (dg.generate_new_level)
+        return DungeonStep::LevelChanged;
+    if (!session.turn_prepared) {
         // Increment turn counter
         dg.game_turn++;
 
@@ -2328,7 +2324,7 @@ static void playDungeon() {
         }
 
         // Check for creature generation
-        if (randomNumber(config::monsters::MON_CHANCE_OF_NEW) == 1) {
+        if (session.random_monsters && randomNumber(config::monsters::MON_CHANCE_OF_NEW) == 1) {
             monsterPlaceNewWithinDistance(1, config::monsters::MON_MAX_SIGHT, false);
         }
 
@@ -2402,24 +2398,44 @@ static void playDungeon() {
             (void) compactMonsters();
         }
 
-        // Accept a command?
-        if (py.flags.paralysis < 1 && py.flags.rest == 0 && !game.character_is_dead) {
-            executeInputCommands(last_input_command, find_count);
-        } else {
-            // if paralyzed, resting, or dead, flush output
-            // but first move the cursor onto the player, for aesthetics
-            panelMoveCursor(py.pos);
-            putQIO();
-        }
+        session.turn_prepared = true;
+    }
+    bool accepts_command = py.flags.paralysis < 1 && py.flags.rest == 0 && !game.character_is_dead;
+    bool needs_key = accepts_command && py.running_tracker == 0 && game.command_count == 0 && game.doing_inventory_command == 0;
+    if (!wait_for_input && needs_key && !terminalBackend().inputReady())
+        return DungeonStep::NeedsInput;
+    // Accept a command?
+    if (py.flags.paralysis < 1 && py.flags.rest == 0 && !game.character_is_dead) {
+        executeInputCommand(session.last_command, session.find_count);
+    } else {
+        // if paralyzed, resting, or dead, flush output
+        // but first move the cursor onto the player, for aesthetics
+        panelMoveCursor(py.pos);
+        putQIO();
+    }
 
-        // Teleport?
-        if (game.teleport_player) {
-            playerTeleport(100);
-        }
+    if (accepts_command && game.player_free_turn && !dg.generate_new_level && eof_flag == 0)
+        return DungeonStep::ActionCompleted;
+    // Teleport?
+    if (game.teleport_player) {
+        playerTeleport(100);
+    }
 
-        // Move the creatures
-        if (!dg.generate_new_level) {
-            updateMonsters(true);
-        }
-    } while (!dg.generate_new_level && (eof_flag == 0));
+    // Move the creatures
+    if (!dg.generate_new_level) {
+        updateMonsters(true);
+    }
+    session.turn_prepared = false;
+    if (eof_flag != 0 || game.character_is_dead || game.character_saved)
+        return DungeonStep::Exited;
+    return dg.generate_new_level ? DungeonStep::LevelChanged : DungeonStep::TurnCompleted;
+}
+
+static void playDungeon() {
+    DungeonSession session;
+    initializeDungeonSession(session);
+    DungeonStep result;
+    do {
+        result = advanceDungeonSession(session);
+    } while (result != DungeonStep::Exited && result != DungeonStep::LevelChanged);
 }

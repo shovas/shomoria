@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Run a terminal scenario with isolated files, bounded waits, and diagnostics."""
+import argparse
+import errno
+import fcntl
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--resources', required=True)
+parser.add_argument('--fixtures', required=True)
+parser.add_argument('--term', default='xterm')
+parser.add_argument('--rows', type=int, default=24)
+parser.add_argument('--columns', type=int, default=80)
+parser.add_argument('--expect')
+parser.add_argument('--forbid', action='append', default=[], help='Fail if this text appears in the terminal transcript')
+parser.add_argument('--exit-code', type=int, default=0)
+parser.add_argument('--split-input', action='store_true')
+parser.add_argument('--interrupt-input', action='store_true')
+parser.add_argument('--save-output', help='Export roundtrip.sav after a successful fixture generation run')
+parser.add_argument('--omit-score-file', action='store_true', help='Do not copy scores.dat into the isolated run directory')
+parser.add_argument('--empty-score-file', action='store_true', help='Create an empty score file for the child')
+parser.add_argument('--env', action='append', default=[], help='Set an environment variable for the child (NAME=VALUE)')
+parser.add_argument('command', nargs=argparse.REMAINDER)
+args = parser.parse_args()
+command = args.command[1:] if args.command[:1] == ['--'] else args.command
+if not command:
+    parser.error('command required')
+
+with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
+    resources = Path(args.resources)
+    shutil.copytree(resources / 'data', Path(work) / 'data')
+    for name in ('LICENSE',) if args.omit_score_file else ('scores.dat', 'LICENSE'):
+        shutil.copy2(resources / name, Path(work) / name)
+    if args.empty_score_file:
+        (Path(work) / 'scores.dat').write_bytes(b'')
+    shutil.copytree(args.fixtures, Path(work) / 'fixtures')
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', args.rows, args.columns, 0, 0))
+    env = dict(os.environ, TERM=args.term, LINES=str(args.rows), COLUMNS=str(args.columns), HOME=work, LC_ALL='C', TZ='UTC')
+    for assignment in args.env:
+        name, value = assignment.split('=', 1)
+        env[name] = value
+    process = subprocess.Popen(command, cwd=work, env=env, stdin=slave,
+                               stdout=slave, stderr=slave, start_new_session=True)
+    os.close(slave)
+    transcript = bytearray()
+    deadline = time.monotonic() + 15
+    sent = False
+    interrupt_sent = False
+    timed_out = False
+    try:
+        while True:
+            if time.monotonic() >= deadline:
+                timed_out = True
+                os.killpg(process.pid, signal.SIGKILL)
+                break
+            ready, _, _ = select.select([master], [], [], 0.1)
+            if ready:
+                try:
+                    data = os.read(master, 65536)
+                except OSError as error:
+                    if error.errno == errno.EIO:
+                        break
+                    raise
+                if not data:
+                    break
+                transcript.extend(data)
+                if args.split_input and not sent and b'READY_FOR_SPLIT_INPUT' in transcript:
+                    # Deliberate fragmentation tests the decoder's inter-byte timeout.
+                    for chunk in (b'\x1b', b'[1;', b'2Az'):
+                        os.write(master, chunk)
+                        time.sleep(0.01)
+                    sent = True
+                if args.interrupt_input and not interrupt_sent and b'READY_FOR_INTERRUPT_INPUT' in transcript:
+                    os.write(master, b'x')
+                    interrupt_sent = True
+            elif process.poll() is not None:
+                break
+        process.wait(timeout=2)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        os.close(master)
+    output = transcript.decode('utf-8', errors='replace')
+    failures = []
+    if timed_out:
+        failures.append('scenario timed out')
+    if process.returncode != args.exit_code:
+        failures.append(f'exit code {process.returncode}, expected {args.exit_code}')
+    if args.expect and args.expect not in output:
+        failures.append(f'missing output: {args.expect!r}')
+    for text in args.forbid:
+        if text in output:
+            failures.append(f'unexpected output: {text!r}')
+    if args.split_input and not sent:
+        failures.append('split-input readiness marker never appeared')
+    if args.interrupt_input and not interrupt_sent:
+        failures.append('interrupt-input readiness marker never appeared')
+    if failures:
+        print('\n'.join(failures))
+        print('Command:', command)
+        print('Terminal:', args.term)
+        print('Transcript (escaped):', repr(output))
+        raise SystemExit(1)
+    if args.save_output:
+        shutil.copyfile(Path(work) / 'roundtrip.sav', args.save_output)
+    print('PASS', ' '.join(command[1:]))

@@ -1,0 +1,169 @@
+name: Tests
+on:
+  push:
+  pull_request:
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: gcc
+            cc: gcc
+            cxx: g++
+            build_type: Debug
+            sanitizers: 'OFF'
+            coverage: 'ON'
+          - os: ubuntu-latest
+            compiler: gcc
+            cc: gcc
+            cxx: g++
+            build_type: Release
+            sanitizers: 'OFF'
+            coverage: 'OFF'
+          - os: ubuntu-latest
+            compiler: clang
+            cc: clang
+            cxx: clang++
+            build_type: Debug
+            sanitizers: 'OFF'
+            coverage: 'OFF'
+          - os: ubuntu-latest
+            compiler: gcc
+            cc: gcc
+            cxx: g++
+            build_type: Debug
+            sanitizers: 'ON'
+            coverage: 'OFF'
+          - os: macos-latest
+            compiler: clang
+            cc: clang
+            cxx: clang++
+            build_type: Debug
+            sanitizers: 'OFF'
+            coverage: 'OFF'
+    runs-on: ${{ matrix.os }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ccache libncurses-dev
+      - name: Install macOS compiler cache
+        if: runner.os == 'macOS'
+        run: brew install ccache
+      - name: Install coverage reporter
+        if: matrix.coverage == 'ON'
+        run: python -m pip install gcovr==8.8
+      - name: Cache ccache (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-
+      - name: Cache ccache (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-
+      - name: Configure
+        run: >-
+          cmake -S . -B build-test -DBUILD_TESTING=ON
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DUMORIA_SANITIZERS=${{ matrix.sanitizers }}
+          -DUMORIA_COVERAGE=${{ matrix.coverage }}
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          if [ "$(uname -s)" = "Darwin" ]; then
+            jobs="$(sysctl -n hw.physicalcpu)"
+          else
+            jobs="$(nproc)"
+          fi
+          cmake --build build-test --parallel "$jobs"
+      - name: Show compiler cache statistics
+        run: ccache --show-stats
+      - name: Smoke check game binary
+        working-directory: build-test/umoria
+        run: ./umoria -v
+      - name: Test
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          ASAN_OPTIONS: detect_leaks=1
+        run: |
+          if [ "$(uname -s)" = "Darwin" ]; then
+            jobs="$(sysctl -n hw.physicalcpu)"
+          else
+            jobs="$(nproc)"
+          fi
+          ctest --test-dir build-test --output-on-failure --parallel "$jobs" --output-junit results.xml
+      - name: Report core source coverage (informational)
+        if: matrix.coverage == 'ON'
+        run: |
+          mkdir -p coverage
+          gcovr --root . --filter '^src/' --include '^src/' --object-directory build-test \
+            --html-details coverage/index.html \
+            --xml coverage/coverage.xml \
+            --txt coverage/summary.txt \
+            --txt-metric line --txt-metric branch --print-summary
+      - uses: actions/upload-artifact@v4
+        if: matrix.coverage == 'ON'
+        with:
+          name: coverage-linux
+          path: coverage/
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-logs-${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}
+          path: |
+            build-test/Testing/Temporary/
+            build-test/results.xml
+            build-test/tests/work/
+            build-test/scenario-failures/
+            build-test/generated-failures/
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-ncurses
+            mingw-w64-x86_64-python
+      - name: Configure
+        run: MINGW=mingw64 cmake -S . -B build-test -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build-test --parallel "$(nproc)"
+      - name: Test portable logic and headless scenarios
+        run: ctest --test-dir build-test --output-on-failure --parallel "$(nproc)"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-logs-windows
+          path: |
+            build-test/Testing/Temporary/
+            build-test/tests/work/
+            build-test/scenario-failures/
+            build-test/generated-failures/

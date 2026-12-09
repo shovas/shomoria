@@ -1,0 +1,2 @@
+# Deliberate failure verifies structured diagnostics, state, and screen artifacts.
+expect position 99 99

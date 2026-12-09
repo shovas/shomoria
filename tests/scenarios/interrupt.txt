@@ -1,0 +1,11 @@
+run 6
+step
+interrupt 2
+step
+step
+expect position 8 23
+expect running 0
+keys 34
+step
+expect position 8 22
+snapshot

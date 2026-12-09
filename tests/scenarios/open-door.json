@@ -1,0 +1,10 @@
+{
+  "fixture": "corridor.txt",
+  "objects": [{"kind": "open_door", "at": [8, 25]}],
+  "actions": [{"run": 6}, {"until_stopped": 20}],
+  "expect": {
+    "position": [8, 24],
+    "running": false,
+    "objects": [{"kind": "open_door", "at": [8, 25], "count": 1}]
+  }
+}

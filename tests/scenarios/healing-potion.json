@@ -1,0 +1,39 @@
+{
+  "fixture": "corridor.txt",
+  "seed": 42,
+  "player": {
+    "max_hp": 30,
+    "hp": 20,
+    "inventory": [
+      {
+        "kind": "healing_potion",
+        "count": 1
+      }
+    ]
+  },
+  "actions": [
+    {
+      "expect": {
+        "hp": 20,
+        "inventory_count": 1
+      }
+    },
+    {
+      "keys": "qa"
+    },
+    {
+      "step": true
+    }
+  ],
+  "expect": {
+    "hp": 30,
+    "inventory_count": 0,
+    "inventory": {
+      "healing_potion": 0
+    },
+    "message_contains": [
+      "feel very good",
+      "no more Potions of Healing"
+    ]
+  }
+}

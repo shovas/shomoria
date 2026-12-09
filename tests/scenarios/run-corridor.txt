@@ -1,0 +1,8 @@
+# Running uses real terminal bytes, normalization, command dispatch, and turns.
+expect position 8 21
+run 6
+until-stopped 20
+expect position 8 28
+expect running 0
+expect cell 9 41 @ cyan
+snapshot

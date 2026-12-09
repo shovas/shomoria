@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Generate bounded game scenarios, check properties, and minimize failures."""
+import argparse
+import copy
+import json
+import math
+from pathlib import Path
+import shutil
+import time
+import uuid
+from generated_cases import FAMILIES, case_seed, derive_properties, generate_case
+from scenario_execution import ROOT, ScenarioExecutor
+from scenario_minimizer import Minimizer
+
+GENERATOR_VERSION = 1
+
+def save_failure(executor, document, result, family, seed, index, output, budget):
+    destination = Path(output) / f'seed-{seed}-case-{index}-{uuid.uuid4().hex[:8]}'
+    destination.mkdir(parents=True)
+    (destination / 'original.json').write_text(json.dumps(document, indent=2) + '\n')
+    if result.artifacts:
+        shutil.copytree(result.artifacts, destination / 'original-run')
+    target = result.signature
+    probes = []
+    def probe(candidate):
+        observed = executor.run_document(candidate, persist_failure=False)
+        probes.append({'signature': observed.signature})
+        return observed.signature == target and observed.signature[0] != 'invalid_scenario'
+    minimizer = Minimizer(probe, lambda value: derive_properties(value, family), budget)
+    minimized = minimizer.minimize(document)
+    verified = executor.run_document(minimized, artifact_dir=destination / 'minimized-run')
+    reproduced = verified.signature == target
+    if not reproduced:
+        # Never publish a smaller file as a faithful reproducer without rechecking.
+        (destination / 'unconfirmed-reduction.json').write_text(json.dumps(minimized, indent=2) + '\n')
+        minimized = copy.deepcopy(document)
+    (destination / 'minimized.json').write_text(json.dumps(minimized, indent=2) + '\n')
+    report = {'generator_version': GENERATOR_VERSION, 'seed': seed, 'index': index,
+              'case_seed': case_seed(seed, index), 'family': family, 'signature': target,
+              'attempts': minimizer.attempts, 'budget': budget, 'reduction_reproduced': reproduced,
+              'original_actions': len(document.get('actions', [])),
+              'minimized_actions': len(minimized.get('actions', [])),
+              'probes': probes,
+              'replay': ['python3', 'tests/run_scenario.py', '--build-dir', str(executor.build),
+                         '--scenario', str(destination / 'minimized.json')]}
+    (destination / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    return destination, report
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--build-dir', type=Path, default=ROOT / 'build-test')
+    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--cases', type=int, default=100)
+    parser.add_argument('--start-index', type=int, default=0)
+    parser.add_argument('--max-actions', type=int, default=12)
+    parser.add_argument('--timeout', type=float, default=2)
+    parser.add_argument('--shrink-budget', type=int, default=80)
+    parser.add_argument('--output-dir', type=Path)
+    args = parser.parse_args()
+    if args.seed < 0 or args.start_index < 0 or args.cases < 1 or not 2 <= args.max_actions <= 64 or args.shrink_budget < 0:
+        parser.error('seed/index/budget must be nonnegative, cases positive, and max-actions between 2 and 64')
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        parser.error('timeout must be finite and positive')
+    try:
+        executor = ScenarioExecutor(args.build_dir, args.timeout)
+    except ValueError as error:
+        parser.error(str(error))
+    output = args.output_dir or executor.build / 'generated-failures'
+    counts = dict.fromkeys(FAMILIES, 0)
+    started = time.monotonic()
+    for offset in range(args.cases):
+        index = args.start_index + offset
+        family, document = generate_case(args.seed, index, args.max_actions)
+        result = executor.run_document(document)
+        if result.code:
+            if result.signature[0] == 'invalid_scenario':
+                print(json.dumps({'event': 'generator_error', 'seed': args.seed, 'index': index,
+                                  'family': family, 'signature': result.signature, 'artifacts': str(result.artifacts)}), flush=True)
+                return 1
+            destination, report = save_failure(executor, document, result, family, args.seed,
+                                               index, output, args.shrink_budget)
+            print(json.dumps({'event': 'failure', 'seed': args.seed, 'index': index, 'family': family,
+                              'signature': result.signature, 'artifacts': str(destination),
+                              'reduction_reproduced': report['reduction_reproduced']}), flush=True)
+            return 1
+        counts[family] += 1
+        if (offset + 1) % 10 == 0:
+            print(json.dumps({'event': 'progress', 'passed': offset + 1, 'cases': args.cases}), flush=True)
+    print(json.dumps({'event': 'passed', 'seed': args.seed, 'start_index': args.start_index,
+                      'cases': args.cases, 'families': counts, 'replay': True,
+                      'seconds': round(time.monotonic() - started, 3)}), flush=True)
+    return 0
+
+if __name__ == '__main__':
+    raise SystemExit(main())

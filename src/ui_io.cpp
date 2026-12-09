@@ -3,97 +3,44 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Terminal I/O code, uses the curses package
+// Terminal-independent UI, prompts, and keyboard decoding
 
 #include <cstdlib>
 #include "headers.h"
-#include "curses.h"
+#include "input.h"
+#include "terminal.h"
 
-static bool curses_on = false;
+#ifndef _WIN32
+static char *getLoginName() {
+    return getlogin();
+}
 
-// Spare window for saving the screen. -CJS-
-static WINDOW *save_screen;
-
-int eof_flag = 0;        // Is used to signal EOF/HANGUP condition
-bool panic_save = false; // True if playing from a panic save
-
-// Set up the terminal into a suitable state -MRC-
-static void moriaTerminalInitialize() {
-    // cbreak();           // <curses.h> use raw() instead as it disables Ctrl chars
-    raw();                 // <curses.h> disable control characters. I.e. Ctrl-C does not work!
-    noecho();              // <curses.h> do not echo typed characters
-    nonl();                // <curses.h> disable translation return/newline for detection of return key
-    keypad(stdscr, false); // <curses.h> disable keypad input as we handle that ourselves
-    // curs_set(0);        // <curses.h> sets the appearance of the cursor based on the value of visibility
-
-#ifdef __APPLE__
-    set_escdelay(50); // <curses.h> default delay on macOS is 1 second, let's do something about that!
+static struct passwd *getUserById(uid_t uid) {
+    return getpwuid(uid);
+}
 #endif
 
-    curses_on = true;
+int eof_flag = 0;
+bool panic_save = false;
+
+static bool shouldEndGameOnInputEof(bool character_generated, bool character_saved) {
+    return !character_generated || character_saved;
 }
 
-// initializes the terminal / curses routines
 bool terminalInitialize() {
-    initscr();
-
-    // Check we have enough screen. -CJS-
-    if (LINES < 24 || COLS < 80) {
-        (void) printf("Screen too small for moria.\n");
-        return false;
-    }
-
-    save_screen = newwin(0, 0, 0, 0);
-    if (save_screen == nullptr) {
-        (void) printf("Out of memory in starting up curses.\n");
-        return false;
-    }
-
-    moriaTerminalInitialize();
-
-    (void) clear();
-    (void) refresh();
-
-    return true;
+    return terminalBackend().initialize();
 }
-
-// Put the terminal in the original mode. -CJS-
-void terminalRestore() {
-    if (!curses_on) {
-        return;
-    }
-
-    // Dump any remaining buffer
-    putQIO();
-
-    // this moves curses to bottom right corner
-    int y = 0;
-    int x = 0;
-    getyx(stdscr, y, x);
-    mvcur(y, x, LINES - 1, 0);
-
-    // exit curses
-    endwin();
-    (void) fflush(stdout);
-
-    curses_on = false;
-}
-
-void terminalSaveScreen() {
-    overwrite(stdscr, save_screen);
-}
-
-void terminalRestoreScreen() {
-    overwrite(save_screen, stdscr);
-    touchwin(stdscr);
-}
+void terminalRestore() { terminalBackend().restore(); }
+void terminalSaveScreen() { terminalBackend().saveScreen(); }
+void terminalRestoreScreen() { terminalBackend().restoreScreen(); }
 
 ssize_t terminalBellSound() {
     putQIO();
 
     // The player can turn off beeps if they find them annoying.
     if (config::options::error_beep_sound) {
-        return write(1, "\007", 1);
+        terminalBackend().bell();
+        return 1;
     }
 
     return 0;
@@ -104,7 +51,7 @@ void putQIO() {
     // Let inventoryExecuteCommand() know something has changed.
     screen_has_changed = true;
 
-    (void) refresh();
+    terminalBackend().refresh();
 }
 
 // Flush the buffer -RAK-
@@ -122,23 +69,28 @@ void clearScreen() {
     if (message_ready_to_print) {
         printMessage(CNIL);
     }
-    (void) clear();
+    terminalBackend().clear();
 }
 
 void clearToBottom(int row) {
-    (void) move(row, 0);
-    clrtobot();
+    terminalBackend().moveTo(row, 0);
+    terminalBackend().clearToBottom();
 }
 
 // move cursor to a given y, x position
 void moveCursor(Coord_t coord) {
-    (void) move(coord.y, coord.x);
+    terminalBackend().moveTo(coord.y, coord.x);
 }
 
 void addChar(char ch, Coord_t coord) {
-    if (mvaddch(coord.y, coord.x, ch) == ERR) {
-        abort();
+    TerminalCell tile;
+    tile.glyph = ch;
+    if (ch == '@' && terminalBackend().supportsColor()) {
+        tile.foreground = TerminalColor::Cyan;
+        tile.bold = true;
     }
+    terminalBackend().moveTo(coord.y, coord.x);
+    terminalBackend().put(tile);
 }
 
 // Dump IO to buffer -RAK-
@@ -152,9 +104,8 @@ void putString(const char *out_str, Coord_t coord) {
     (void) strncpy(str, out_str, (size_t) (79 - coord.x));
     str[79 - coord.x] = '\0';
 
-    if (mvaddstr(coord.y, coord.x, str) == ERR) {
-        abort();
-    }
+    terminalBackend().moveTo(coord.y, coord.x);
+    terminalBackend().text(str);
 }
 
 // Outputs a line to a given y, x position -RAK-
@@ -163,8 +114,8 @@ void putStringClearToEOL(const std::string &str, Coord_t coord) {
         printMessage(CNIL);
     }
 
-    (void) move(coord.y, coord.x);
-    clrtoeol();
+    terminalBackend().moveTo(coord.y, coord.x);
+    terminalBackend().clearToEnd();
     putString(str.c_str(), coord);
 }
 
@@ -174,8 +125,8 @@ void eraseLine(Coord_t coord) {
         printMessage(CNIL);
     }
 
-    (void) move(coord.y, coord.x);
-    clrtoeol();
+    terminalBackend().moveTo(coord.y, coord.x);
+    terminalBackend().clearToEnd();
 }
 
 // Moves the cursor to a given interpolated y, x position -RAK-
@@ -184,9 +135,7 @@ void panelMoveCursor(Coord_t coord) {
     coord.y -= dg.panel.row_prt;
     coord.x -= dg.panel.col_prt;
 
-    if (move(coord.y, coord.x) == ERR) {
-        abort();
-    }
+    terminalBackend().moveTo(coord.y, coord.x);
 }
 
 // Outputs a char to a given interpolated y, x position -RAK-
@@ -196,15 +145,12 @@ void panelPutTile(char ch, Coord_t coord) {
     coord.y -= dg.panel.row_prt;
     coord.x -= dg.panel.col_prt;
 
-    if (mvaddch(coord.y, coord.x, ch) == ERR) {
-        abort();
-    }
+    addChar(ch, coord);
 }
 
 static Coord_t currentCursorPosition() {
-    int y, x;
-    getyx(stdscr, y, x);
-    return Coord_t{y, x};
+    auto position = terminalBackend().cursor();
+    return Coord_t{position.y, position.x};
 }
 
 // messageLinePrintMessage will print a line of text to the message line (0,0).
@@ -214,16 +160,16 @@ void messageLinePrintMessage(std::string message) {
     Coord_t coord = currentCursorPosition();
 
     // move to beginning of message line, and clear it
-    move(0, 0);
-    clrtoeol();
+    terminalBackend().moveTo(0, 0);
+    terminalBackend().clearToEnd();
 
     // truncate message if it's too long!
     message.resize(79);
 
-    addstr(message.c_str());
+    terminalBackend().text(message.c_str());
 
     // restore cursor to old position
-    move(coord.y, coord.x);
+    terminalBackend().moveTo(coord.y, coord.x);
 }
 
 // deleteMessageLine will delete all text from the message line (0,0).
@@ -233,11 +179,11 @@ void messageLineClear() {
     Coord_t coord = currentCursorPosition();
 
     // move to beginning of message line, and clear it
-    move(0, 0);
-    clrtoeol();
+    terminalBackend().moveTo(0, 0);
+    terminalBackend().clearToEnd();
 
     // restore cursor to old position
-    move(coord.y, coord.x);
+    terminalBackend().moveTo(coord.y, coord.x);
 }
 
 // Outputs message to top line of screen
@@ -278,8 +224,8 @@ void printMessage(const char *msg) {
     }
 
     if (!combine_messages) {
-        (void) move(MSG_LINE, 0);
-        clrtoeol();
+        terminalBackend().moveTo(MSG_LINE, 0);
+        terminalBackend().clearToEnd();
     }
 
     // Make the null string a special case. -CJS-
@@ -323,6 +269,34 @@ void printMessageNoCommandInterrupt(const std::string &msg) {
     game.command_count = i;
 }
 
+// Recognize modified navigation keys without consuming unrelated escape input.
+static char readShiftKeypadDirection() {
+    char sequence[16] = {};
+    int length = 0;
+    while (length < (int) sizeof(sequence) - 1) {
+        auto input = terminalBackend().read(50);
+        int ch = input.key;
+        if (input.kind != TerminalInputKind::Key) {
+            break;
+        }
+        sequence[length++] = (char) ch;
+        char command = 0;
+        EscapeSequenceStatus status = decodeShiftKeypad(sequence, length, command);
+        if (status == EscapeSequenceStatus::Complete) {
+            return command;
+        }
+        if (status == EscapeSequenceStatus::Unrecognized) {
+            break;
+        }
+    }
+
+    // Preserve Escape and all following characters for menus and other commands.
+    while (length > 0) {
+        terminalBackend().unread((unsigned char) sequence[--length]);
+    }
+    return ESCAPE;
+}
+
 // Returns a single character input from the terminal. -CJS-
 //
 // This silently consumes ^R to redraw the screen and reset the
@@ -333,7 +307,12 @@ char getKeyInput() {
     game.command_count = 0; // Just to be safe -CJS-
 
     while (true) {
-        int ch = getch();
+        auto input = terminalBackend().read(-1);
+        int ch = input.kind == TerminalInputKind::EndOfInput ? EOF : input.key;
+
+        if (ch == ESCAPE) {
+            return readShiftKeypadDirection();
+        }
 
         // some machines may not sign extend.
         if (ch == EOF) {
@@ -342,9 +321,9 @@ char getKeyInput() {
 
             eof_flag++;
 
-            (void) refresh();
+            terminalBackend().refresh();
 
-            if (!game.character_generated || game.character_saved) {
+            if (shouldEndGameOnInputEof(game.character_generated, game.character_saved)) {
                 endGame();
             }
 
@@ -368,8 +347,8 @@ char getKeyInput() {
             return (char) ch;
         }
 
-        (void) wrefresh(curscr);
-        moriaTerminalInitialize();
+        terminalBackend().refresh(true);
+        terminalBackend().configure();
     }
 }
 
@@ -398,13 +377,13 @@ bool getMenuItemId(const std::string &prompt, char &command) {
 // Gets a string terminated by <RETURN>
 // Function returns false if <ESCAPE> is input
 bool getStringInput(char *in_str, Coord_t coord, int slen) {
-    (void) move(coord.y, coord.x);
+    terminalBackend().moveTo(coord.y, coord.x);
 
     for (int i = slen; i > 0; i--) {
-        (void) addch(' ');
+        terminalBackend().put(TerminalCell{});
     }
 
-    (void) move(coord.y, coord.x);
+    terminalBackend().moveTo(coord.y, coord.x);
 
     int start_col = coord.x;
     int end_col = coord.x + slen - 1;
@@ -441,7 +420,8 @@ bool getStringInput(char *in_str, Coord_t coord, int slen) {
                 if ((isprint(key) == 0) || coord.x > end_col) {
                     terminalBellSound();
                 } else {
-                    mvaddch(coord.y, coord.x, (char) key);
+                    terminalBackend().moveTo(coord.y, coord.x);
+                    terminalBackend().text(std::string(1, (char) key).c_str());
                     *p++ = (char) key;
                     coord.x++;
                 }
@@ -473,16 +453,11 @@ bool getInputConfirmation(const std::string &prompt) {
 int getInputConfirmationWithAbort(int column, const std::string &prompt) {
     putStringClearToEOL(prompt, Coord_t{0, column});
 
-    int y, x;
-    getyx(stdscr, y, x);
-
-    if (x > 73) {
-        (void) move(0, 73);
-    } else if (y != 0) {
-        // use `y` to prevent compiler warning.
+    auto position = terminalBackend().cursor();
+    if (position.x > 73) {
+        terminalBackend().moveTo(0, 73);
     }
-
-    (void) addstr(" [y/n]");
+    terminalBackend().text(" [y/n]");
 
     char key = ' ';
     while (key == ' ') {
@@ -521,38 +496,9 @@ void waitForContinueKey(int line_number) {
 // a certain point, sleep for a second. There would need to be a way of resetting
 // the count, with a call made for commands like run or rest.
 bool checkForNonBlockingKeyPress(int microseconds) {
-#ifdef _WIN32
-    (void) microseconds;
-
-    // Ugly non-blocking read...Ugh! -MRC-
-    timeout(8);
-    int result = getch();
-    timeout(-1);
-
-    return result > 0;
-#else
-    struct timeval tbuf {};
-    int ch;
-    fd_set smask;
-
-    // Return true if a read on descriptor 1 will not block.
-    tbuf.tv_sec = 0;
-    tbuf.tv_usec = microseconds;
-
-    FD_ZERO(&smask);
-    FD_SET(STDIN_FILENO, &smask);
-    if (select(1, &smask, (fd_set *) nullptr, (fd_set *) nullptr, &tbuf) == 1) {
-        ch = getch();
-        // check for EOF errors here, select sometimes works even when EOF
-        if (ch == -1) {
-            eof_flag++;
-            return false;
-        }
-        return true;
-    }
-
-    return false;
-#endif
+    auto input = terminalBackend().pollInterrupt(microseconds);
+    if (input.kind == TerminalInputKind::EndOfInput) ++eof_flag;
+    return input.kind == TerminalInputKind::Key;
 }
 
 // Find a default user name from the system.
@@ -567,12 +513,12 @@ void getDefaultPlayerName(char *buffer) {
         (void) strcpy(buffer, default_name);
     }
 #else
-    char *p = getlogin();
+    char *p = getLoginName();
 
     if ((p != nullptr) && (p[0] != 0)) {
         (void) strcpy(buffer, p);
     } else {
-        struct passwd *pwline = getpwuid((int) getuid());
+        struct passwd *pwline = getUserById((int) getuid());
         if (pwline != nullptr) {
             (void) strcpy(buffer, pwline->pw_name);
         }
@@ -632,11 +578,11 @@ bool tilde(const char *file, char *expanded) {
         }
         user[i] = '\0';
         if (i == 0) {
-            char *login = getlogin();
+            char *login = getLoginName();
 
             if (login != nullptr) {
                 (void) strcpy(user, login);
-            } else if ((pw = getpwuid(getuid())) == nullptr) {
+            } else if ((pw = getUserById(getuid())) == nullptr) {
                 return false;
             }
         }
@@ -657,11 +603,15 @@ bool tilde(const char *file, char *expanded) {
 // or if on Windows just return. -MRC-
 bool checkFilePermissions() {
 #ifndef _WIN32
-    if (0 != setuid(getuid())) {
+    int setuid_result = 0;
+        setuid_result = setuid(getuid());
+    if (0 != setuid_result) {
         perror("Can't set permissions correctly!  Setuid call failed.\n");
         return false;
     }
-    if (0 != setgid(getgid())) {
+    int setgid_result = 0;
+        setgid_result = setgid(getgid());
+    if (0 != setgid_result) {
         perror("Can't set permissions correctly!  Setgid call failed.\n");
         return false;
     }
@@ -669,3 +619,4 @@ bool checkFilePermissions() {
 
     return true;
 }
+

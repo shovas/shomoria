@@ -69,9 +69,21 @@ dkms.conf
 *.cbp
 
 # build directories
+build/
+build-*/
+coverage/
 umoria.xcodeproj
 nbproject
 umoria
+
+# Python
+__pycache__/
+*.pyc
+
+# Coverage artifacts
+*.gcda
+*.gcno
+*.gcov
 
 compile_commands.json
 *.gz

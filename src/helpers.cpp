@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "headers.h"
-#include <cassert>
 
 // Returns position of first set bit and clears that bit -RAK-
 int getAndClearFirstBit(uint32_t &flag) {
@@ -125,33 +124,17 @@ bool stringToNumber(const char *str, int &number) {
     long num = strtol(str, &endptr, 10);
 
     if (errno == ERANGE) {
-        switch (num) {
-            case (int) LONG_MIN: // underflow
-            case (int) LONG_MAX: // overflow
-                break;
-            default:
-                // impossible
-                assert(false);
-        }
+        // strtol reports both overflow and underflow with ERANGE.
         return false;
     }
 
-    // something else happened. die die die
-    if (errno != 0) {
-        return false;
-    }
-
-    // garbage at end of string
-    if (*endptr != '\0') {
+    // Reject empty input and any trailing characters.
+    if (endptr == str || *endptr != '\0') {
         return false;
     }
 
     number = (int) num;
     return true;
-}
-
-uint32_t getCurrentUnixTime() {
-    return static_cast<uint32_t>(time(nullptr));
 }
 
 void humanDateString(char *day) {
