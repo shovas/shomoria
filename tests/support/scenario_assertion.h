@@ -7,11 +7,12 @@ class ScenarioAssertion : public std::runtime_error {
     const std::string field;
     const std::string expected;
     const std::string actual;
-    ScenarioAssertion(const std::string &field, const std::string &expected, const std::string &actual)
-        : std::runtime_error("Expectation failed: " + field + " expected " + expected + ", actual " + actual), field(field), expected(expected), actual(actual) {
+    ScenarioAssertion(const std::string &assertion_field, const std::string &expected_value, const std::string &actual_value)
+        : std::runtime_error("Expectation failed: " + assertion_field + " expected " + expected_value + ", actual " + actual_value),
+          field(assertion_field), expected(expected_value), actual(actual_value) {
     }
 };
-inline void expectNumber(const std::string &field, int expected, int actual) {
-    if (expected != actual)
-        throw ScenarioAssertion(field, std::to_string(expected), std::to_string(actual));
+inline void expectNumber(const std::string &assertion_field, int expected_value, int actual_value) {
+    if (expected_value != actual_value)
+        throw ScenarioAssertion(assertion_field, std::to_string(expected_value), std::to_string(actual_value));
 }

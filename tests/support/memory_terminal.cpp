@@ -18,7 +18,7 @@ std::string jsonString(const std::string &value) {
     out << '"';
     return out.str();
 }
-MemoryTerminal::MemoryTerminal(bool color) : cells(width * height), color(color) {
+MemoryTerminal::MemoryTerminal(bool use_color) : cells(static_cast<size_t>(width) * static_cast<size_t>(height)), color(use_color) {
 }
 int MemoryTerminal::index(int y, int x) const {
     if (y < 0 || y >= height || x < 0 || x >= width)

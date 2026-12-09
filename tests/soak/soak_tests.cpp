@@ -74,8 +74,11 @@ class SoakTerminal : public MemoryTerminal {
             case 14:
                 keys(nextInt(2) == 0 ? ">" : "<");
                 break;
+            case 15:
+                keys(nextInt(2) == 0 ? "e\x1b" : "C\x1b");
+                break;
             default:
-                keys(" ");
+                keys("5");
                 break;
         }
     }

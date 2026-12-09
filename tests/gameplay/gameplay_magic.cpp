@@ -171,13 +171,13 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         py.flags.spells_learnt = (uint32_t) (1u << 2);
         py.flags.spells_worked = 0;
         py.flags.spells_learned_order[0] = 2;
-        Coord_t start = py.pos;
+        Coord_t origin = py.pos;
         int32_t initial_experience = py.misc.exp;
         CHECK(driver.step() == DungeonStep::NeedsInput);
         setRandomSeed(13);
         driver.keys("mac          ");
         CHECK(driver.step() == DungeonStep::TurnCompleted);
-        CHECK(py.pos.y != start.y || py.pos.x != start.x);
+        CHECK(py.pos.y != origin.y || py.pos.x != origin.x);
         CHECK(py.misc.current_mana == 8);
         CHECK((py.flags.spells_worked & (uint32_t) (1u << 2)) != 0u);
         CHECK(py.misc.exp > initial_experience);
@@ -492,9 +492,9 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
             preparePrayerAction(driver, 13, "paa          ");
             CHECK(py.misc.exp == initial_experience);
         } else if (name == "prayer-portal") {
-            Coord_t start = py.pos;
+            Coord_t origin = py.pos;
             preparePrayerAction(driver, 13, "paa          ");
-            CHECK(py.pos.y != start.y || py.pos.x != start.x);
+            CHECK(py.pos.y != origin.y || py.pos.x != origin.x);
         } else if (name == "prayer-cure-medium" || name == "prayer-cure-serious" || name == "prayer-cure-critical") {
             preparePrayerAction(driver, 13, "paa          ");
             CHECK(py.misc.current_hp > 1 && py.misc.current_hp <= py.misc.max_hp);
@@ -709,6 +709,19 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         for (int i = 0; i < py.pack.unique_items; ++i)
             if (py.inventory[i].category_id == TV_WAND || py.inventory[i].category_id == TV_STAFF)
                 py.inventory[i].misc_use = 10;
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
         for (int i = 0; i < py.pack.unique_items; ++i) {
             std::string slot(1, (char) ('a' + i));
             if (py.inventory[i].category_id == TV_WAND) {
@@ -741,7 +754,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         // Exercise staff of darkness, staff of detect invisible, staff of mapping, wand of lightning/fire/frost/acid balls
         const char *staff_names[] = {"Darkness", "Detect Invisible", "Mapping", "Treasures", "Object Location", "Traps", "Door/Stair"};
         for (const char *sname : staff_names) {
-            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
                 if (game_objects[id].category_id == TV_STAFF && std::string(game_objects[id].name).find(sname) != std::string::npos) {
                     driver.world.inventory("item:" + std::to_string(id), 1, 1);
                     break;
@@ -750,7 +764,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         }
         const char *wand_names[] = {"Lightning Balls", "Frost Balls", "Fire Balls", "Acid Bolts"};
         for (const char *wname : wand_names) {
-            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
                 if (game_objects[id].category_id == TV_WAND && std::string(game_objects[id].name).find(wname) != std::string::npos) {
                     driver.world.inventory("item:" + std::to_string(id), 1, 1);
                     break;
@@ -758,8 +773,22 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
             }
         }
         CHECK(driver.step() == DungeonStep::NeedsInput);
+        py.stats.used[PlayerAttr::A_INT] = 118;
         for (int i = 0; i < py.pack.unique_items; ++i)
-            py.inventory[i].misc_use = 10;
+            py.inventory[i].misc_use = 20;
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
         for (int i = 0; i < py.pack.unique_items; ++i) {
             std::string slot(1, (char) ('a' + i));
             if (py.inventory[i].category_id == TV_STAFF) {
@@ -842,7 +871,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         driver.world.inventory("item:318", 1, 1); // Beginners-Magick
         // Staff of Speed Monsters and Staff of Slow Monsters
         for (const char *sname : {"Speed", "Slow Monsters"}) {
-            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
                 if (game_objects[id].category_id == TV_STAFF && std::string(game_objects[id].name).find(sname) != std::string::npos) {
                     driver.world.inventory("item:" + std::to_string(id), 1, 1);
                     break;
@@ -856,6 +886,19 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         // Press '*' at spell prompt to list spells, then cast Magic Missile
         driver.keys("ma*a6 ");
         (void) driver.step();
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
         for (int i = 0; i < py.pack.unique_items; ++i) {
             if (py.inventory[i].category_id == TV_STAFF) {
                 driver.keys(std::string("u") + (char) ('a' + i) + "  ");
@@ -874,14 +917,16 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         driver.world.monster("skeleton_orc", py.pos.y + 1, py.pos.x + 2, 200, 500);
         py.misc.exp = 500;
         py.misc.max_exp = 1000;
-        // Add Potion of Gain Experience, Lose Experience, Restore Life Levels, and Scroll of Genocide / Mass Genocide / Magic Mapping
+        // Add Potion of Gain/Lose Experience, Restore Life Levels, and Scroll of Genocide / Mass Genocide / Magic Mapping / Detection
         for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
             std::string n = game_objects[id].name;
             if (game_objects[id].category_id == TV_POTION1 &&
-                (n.find("Experience") != std::string::npos || n.find("Restore Life") != std::string::npos))
+                (n.find("Experience") != std::string::npos || n.find("Lose Memories") != std::string::npos ||
+                 n.find("Restore Life") != std::string::npos))
                 driver.world.inventory("item:" + std::to_string(id), 1, 1);
             if (game_objects[id].category_id == TV_SCROLL1 &&
-                (n.find("Mapping") != std::string::npos || n.find("Genocide") != std::string::npos))
+                (n.find("Mapping") != std::string::npos || n.find("Genocide") != std::string::npos ||
+                 n.find("Treasure Detection") != std::string::npos || n.find("Object Detection") != std::string::npos))
                 driver.world.inventory("item:" + std::to_string(id), 1, 1);
         }
         CHECK(driver.step() == DungeonStep::NeedsInput);
@@ -896,6 +941,578 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
             (void) driver.step();
         }
         CHECK(py.pack.unique_items == 0);
+        return true;
+    }
+    if (name == "wands-and-staves-corpus") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 5; y <= 15; ++y)
+            for (int x = 15; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.player("food", 5000);
+        driver.world.player("level", 40);
+        driver.world.player("level", 30);
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+
+        const char *wand_names[] = {
+            "Haste Monster", "Slow Monster", "Confuse Monster", "Sleep Monster",
+            "Polymorph", "Teleport Other", "Trap/Door Destruction", "Disarming",
+            "Stone to Mud", "Wall Building", "Wonder"
+        };
+        for (const char *wn : wand_names) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                if (game_objects[id].category_id == TV_WAND &&
+                    std::string(game_objects[id].name).find(wn) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        const char *staff_names[] = {
+            "Starlight", "Sleep", "Slow Monsters", "Haste Monsters",
+            "Summoning", "Dispel Evil", "Power", "Holiness", "Curing", "Darkness"
+        };
+        for (const char *sn : staff_names) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                if (game_objects[id].category_id == TV_STAFF &&
+                    std::string(game_objects[id].name).find(sn) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        dg.current_level = 1;
+        for (int y = py.pos.y - 3; y <= py.pos.y + 3; ++y)
+            for (int x = py.pos.x - 3; x <= py.pos.x + 3; ++x) {
+                dg.floor[y][x].perma_lit_room = true;
+                dg.floor[y][x].feature_id = TILE_LIGHT_FLOOR;
+            }
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].misc_use = 10;
+        inventoryItemCopyTo(266, py.inventory[PlayerEquipment::Light]);
+        py.inventory[PlayerEquipment::Light].misc_use = 500;
+        py.equipment_count += 1;
+
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            // Place a trapped chest at +1 and a monster at +2 east of the player
+            if (dg.floor[py.pos.y][py.pos.x + 1].treasure_id == 0) {
+                int tid = popt();
+                if (tid > 0) {
+                    int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                        if (game_objects[id].category_id == TV_CHEST) {
+                            inventoryItemCopyTo(id, game.treasure.list[tid]);
+                            game.treasure.list[tid].flags = config::treasure::chests::CH_TRAPPED | config::treasure::chests::CH_LOCKED;
+                            dg.floor[py.pos.y][py.pos.x + 1].treasure_id = (uint8_t) tid;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (dg.floor[py.pos.y][py.pos.x + 3].treasure_id == 0) {
+                int did = popt();
+                if (did > 0) {
+                    int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                        if (game_objects[id].category_id == TV_CLOSED_DOOR) {
+                            inventoryItemCopyTo(id, game.treasure.list[did]);
+                            game.treasure.list[did].misc_use = 1;
+                            dg.floor[py.pos.y][py.pos.x + 3].treasure_id = (uint8_t) did;
+                            dg.floor[py.pos.y][py.pos.x + 3].feature_id = TILE_BLOCKED_FLOOR;
+                            break;
+                        }
+                    }
+                }
+            }
+            dg.floor[py.pos.y][py.pos.x + 4].feature_id = TILE_MAGMA_WALL;
+            int tx = py.pos.x + 2, ty = py.pos.y;
+            if (dg.floor[ty][tx].creature_id == 0) {
+                int mid = next_free_monster_id++;
+                if (mid < 100) {
+                    monsters[mid] = Monster_t{};
+                    monsters[mid].creature_id = 0;
+                    monsters[mid].pos = Coord_t{ty, tx};
+                    monsters[mid].hp = 50;
+                    monsters[mid].speed = 1;
+                    monsters[mid].lit = true;
+                    dg.floor[ty][tx].creature_id = (uint8_t) mid;
+                }
+            }
+            char slot = (char) ('a' + i);
+            if (py.inventory[i].category_id == TV_WAND) {
+                driver.keys(std::string("a") + slot + "6        ");
+                (void) driver.step();
+            } else if (py.inventory[i].category_id == TV_STAFF) {
+                driver.keys(std::string("u") + slot + "        ");
+                (void) driver.step();
+            }
+        }
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "caster-levelup") {
+        driver.world.option("random_monsters", 0);
+        driver.world.player("food", 5000);
+        int gain_exp_id = -1, lose_mem_id = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            std::string n = game_objects[id].name;
+            if (game_objects[id].category_id == TV_POTION1 && n.find("Experience") != std::string::npos)
+                gain_exp_id = id;
+            if (game_objects[id].category_id == TV_POTION2 && n.find("Lose Experience") != std::string::npos)
+                lose_mem_id = id;
+        }
+        if (gain_exp_id >= 0)
+            driver.world.inventory("item:" + std::to_string(gain_exp_id), 2, 1);
+        if (lose_mem_id >= 0)
+            driver.world.inventory("item:" + std::to_string(lose_mem_id), 2, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto drinkCat = [&](int target_id) {
+            // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+                if (py.inventory[i].id == target_id) {
+                    std::string slot(1, (char) ('a' + i));
+                    driver.keys("q" + slot + "        ");
+                    (void) driver.step();
+                    return;
+                }
+            }
+        };
+        py.misc.class_id = 1; // Mage
+        py.misc.exp = 100;
+        drinkCat(gain_exp_id);
+        py.misc.level = 10;
+        py.misc.exp = 500;
+        drinkCat(lose_mem_id);
+        py.misc.class_id = 2; // Priest
+        py.misc.exp = 100;
+        drinkCat(gain_exp_id);
+        py.misc.level = 10;
+        py.misc.exp = 500;
+        drinkCat(lose_mem_id);
+        CHECK(py.misc.level >= 1);
+        return true;
+    }
+    if (name == "spells-corpus-extra") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 5; y <= 15; ++y)
+            for (int x = 15; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.player("food", 5000);
+        driver.world.player("level", 40);
+
+        const char *scrolls[] = {
+            "Trap Creation", "Door Destruction", "Aggravate Monster",
+            "Rune of Protection", "Blessing", "Holy Chant", "Holy Prayer"
+        };
+        for (const char *sn : scrolls) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                if (game_objects[id].category_id == TV_SCROLL1 &&
+                    std::string(game_objects[id].name).find(sn) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        int mud_id = -1, disarm_id = -1, tdd_id = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_WAND) {
+                std::string wn = game_objects[id].name;
+                if (wn.find("Stone-to-Mud") != std::string::npos) {
+                    mud_id = id;
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                } else if (wn.find("Disarming") != std::string::npos) {
+                    disarm_id = id;
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                } else if (wn.find("Trap/Door Destruction") != std::string::npos) {
+                    tdd_id = id;
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                }
+            }
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        dg.current_level = 1;
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].misc_use = 10;
+        // Place adjacent closed door and trap for Door Destruction scroll
+        int did = popt();
+        if (did > 0) {
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                if (game_objects[id].category_id == TV_CLOSED_DOOR) {
+                    inventoryItemCopyTo(id, game.treasure.list[did]);
+                    dg.floor[py.pos.y - 1][py.pos.x].treasure_id = (uint8_t) did;
+                    dg.floor[py.pos.y - 1][py.pos.x].feature_id = TILE_BLOCKED_FLOOR;
+                    break;
+                }
+            }
+        }
+        // Read every scroll in pack by scanning for TV_SCROLL1
+        for (int iter = 0; iter < 15; ++iter) {
+            int sidx = -1;
+            // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+                if (py.inventory[i].category_id == TV_SCROLL1) {
+                    sidx = i;
+                    break;
+                }
+            }
+            if (sidx < 0)
+                break;
+            std::string slot(1, (char) ('a' + sidx));
+            driver.keys("r" + slot + "        ");
+            (void) driver.step();
+        }
+        // Place trapped chest (+1), locked closed door (+2), secret door (+3) and aim Disarming / Trap-Door Destruction wands east
+        auto placeByCat = [&](int dx, int cat, uint32_t flags, int16_t p1) {
+            int tid = popt();
+            if (tid <= 0)
+                return;
+            int obj_total = static_cast<int>(sizeof(game_objects) / sizeof(game_objects[0]));
+            for (int id = 0; id < obj_total; ++id) {
+                if (game_objects[id].category_id == cat) {
+                    inventoryItemCopyTo(id, game.treasure.list[tid]);
+                    game.treasure.list[tid].flags = flags;
+                    game.treasure.list[tid].misc_use = p1;
+                    dg.floor[py.pos.y][py.pos.x + dx].treasure_id = (uint8_t) tid;
+                    if (cat == TV_CLOSED_DOOR || cat == TV_SECRET_DOOR || cat == TV_RUBBLE)
+                        dg.floor[py.pos.y][py.pos.x + dx].feature_id = TILE_BLOCKED_FLOOR;
+                    break;
+                }
+            }
+        };
+        placeByCat(1, TV_CHEST, config::treasure::chests::CH_TRAPPED | config::treasure::chests::CH_LOCKED, 0);
+        placeByCat(2, TV_CLOSED_DOOR, 0, 1);
+        placeByCat(3, TV_SECRET_DOOR, 0, 0);
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            if (py.inventory[i].category_id == TV_WAND &&
+                (py.inventory[i].id == disarm_id || py.inventory[i].id == tdd_id)) {
+                std::string wslot(1, (char) ('a' + i));
+                driver.keys("a" + wslot + "6        ");
+                (void) driver.step();
+            }
+        }
+        // Aim Stone to Mud at rubble, a CD_STONE monster, and granite, quartz, and magma walls
+        int widx = -1;
+        // Place a CD_NO_SLEEP monster north in LOS for Staff of Sleep coverage
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_NO_SLEEP) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y - 2, py.pos.x};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y - 2][py.pos.x].creature_id = (uint8_t) mid;
+                break;
+            }
+        }
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            if (py.inventory[i].category_id == TV_WAND && py.inventory[i].id == mud_id) {
+                widx = i;
+                break;
+            }
+        }
+        if (mud_id >= 0 && widx >= 0) {
+            std::string wslot(1, (char) ('a' + widx));
+            placeByCat(1, TV_RUBBLE, 0, 0);
+            driver.keys("a" + wslot + "6        ");
+            (void) driver.step();
+            dg.floor[py.pos.y][py.pos.x + 1].treasure_id = 0;
+            dg.floor[py.pos.y][py.pos.x + 1].feature_id = TILE_LIGHT_FLOOR;
+            int stone_cid = -1;
+            for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+                if ((creatures_list[cid].defenses & config::monsters::defense::CD_STONE) != 0) {
+                    stone_cid = cid;
+                    break;
+                }
+            }
+            if (stone_cid >= 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) stone_cid;
+                monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y][py.pos.x + 1].creature_id = (uint8_t) mid;
+                driver.keys("a" + wslot + "6        ");
+                (void) driver.step();
+                dg.floor[py.pos.y][py.pos.x + 1].creature_id = 0;
+            }
+            int wall_types[] = {TILE_GRANITE_WALL, TILE_QUARTZ_WALL, TILE_MAGMA_WALL};
+            for (int wt : wall_types) {
+                dg.floor[py.pos.y][py.pos.x + 1].feature_id = (uint8_t) wt;
+                driver.keys("a" + wslot + "6        ");
+                (void) driver.step();
+            }
+        }
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "wand-mud-and-disarm") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 5; y <= 15; ++y)
+            for (int x = 15; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.player("food", 5000);
+        driver.world.player("level", 40);
+        int mud_id = -1, disarm_id = -1, tdd_id = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_WAND) {
+                std::string wn = game_objects[id].name;
+                if (wn.find("Stone-to-Mud") != std::string::npos)
+                    mud_id = id;
+                else if (wn.find("Disarming") != std::string::npos)
+                    disarm_id = id;
+                else if (wn.find("Trap/Door Destruction") != std::string::npos)
+                    tdd_id = id;
+            }
+        }
+        driver.world.inventory("item:" + std::to_string(mud_id), 1, 1);
+        driver.world.inventory("item:" + std::to_string(disarm_id), 1, 1);
+        driver.world.inventory("item:" + std::to_string(tdd_id), 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        py.stats.used[PlayerAttr::A_INT] = 118;
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].misc_use = 20;
+        auto findWand = [](int wid) -> std::string {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].id == wid)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        auto placeId = [&](int dx, int obj_id, uint32_t flags, int16_t p1) {
+            int tid = popt();
+            inventoryItemCopyTo(obj_id, game.treasure.list[tid]);
+            game.treasure.list[tid].flags = flags;
+            game.treasure.list[tid].misc_use = p1;
+            dg.floor[py.pos.y][py.pos.x + dx].treasure_id = (uint8_t) tid;
+            auto cat = game.treasure.list[tid].category_id;
+            if (cat == TV_CLOSED_DOOR || cat == TV_SECRET_DOOR || cat == TV_RUBBLE)
+                dg.floor[py.pos.y][py.pos.x + dx].feature_id = TILE_BLOCKED_FLOOR;
+        };
+        // Disarming + Trap/Door Destruction on trapped chest, locked door, secret door
+        int chest_id = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id)
+            if (game_objects[id].category_id == TV_CHEST) { chest_id = id; break; }
+        placeId(1, chest_id, config::treasure::chests::CH_TRAPPED | config::treasure::chests::CH_LOCKED, 0);
+        placeId(2, config::dungeon::objects::OBJ_CLOSED_DOOR, 0, 1);
+        placeId(3, config::dungeon::objects::OBJ_SECRET_DOOR, 0, 0);
+        driver.keys("a" + findWand(disarm_id) + "6        ");
+        (void) driver.step();
+        driver.keys("a" + findWand(tdd_id) + "6        ");
+        (void) driver.step();
+        // Stone-to-Mud on rubble (396) and CD_STONE monster
+        placeId(1, 396, 0, 0);
+        driver.keys("a" + findWand(mud_id) + "6        ");
+        (void) driver.step();
+        CHECK(dg.floor[py.pos.y][py.pos.x + 1].treasure_id == 0);
+        dg.floor[py.pos.y][py.pos.x + 1].treasure_id = 0;
+        dg.floor[py.pos.y][py.pos.x + 1].feature_id = TILE_LIGHT_FLOOR;
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].defenses & config::monsters::defense::CD_STONE) != 0) {
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) cid;
+                monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
+                monsters[mid].hp = 50;
+                monsters[mid].lit = true;
+                dg.floor[py.pos.y][py.pos.x + 1].creature_id = (uint8_t) mid;
+                driver.keys("a" + findWand(mud_id) + "6        ");
+                (void) driver.step();
+                break;
+            }
+        }
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "book-extra-spells") {
+        driver.world.option("random_monsters", 0);
+        driver.world.player("level", 40);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 1, 1);
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_MAGIC_BOOK)
+                driver.world.inventory("item:" + std::to_string(id), 1, 1);
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        py.misc.class_id = 1;
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+        py.stats.used[PlayerAttr::A_INT] = 118;
+        py.flags.spells_learnt = 0xFFFFFFFFu;
+        // Cast Identify (book 2 'b' -> 'd'), Sleep III (book 3 'c' -> 'c'), Word of Destruction (book 4 'd' -> 'e')
+        // Find exact book slots dynamically
+        auto findBook = [](int idx) -> std::string {
+            int seen = 0;
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == TV_MAGIC_BOOK && seen++ == idx)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        driver.keys("m" + findBook(0) + "*z \x1b" "m" + findBook(0) + "AnZ Ay6   " "m" + findBook(1) + "a\x1b ");
+        (void) driver.step();
+        py.misc.current_mana = 0;
+        driver.keys("m" + findBook(0) + "an" "m" + findBook(0) + "ay6   ");
+        (void) driver.step();
+        for (char sp = 'a'; sp <= 'h'; ++sp) {
+            if (dg.floor[py.pos.y][py.pos.x + 2].creature_id == 0) {
+                int mid = next_free_monster_id++;
+                if (mid < 80) {
+                    monsters[mid] = Monster_t{};
+                    monsters[mid].creature_id = 0;
+                    monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 2};
+                    monsters[mid].hp = 100;
+                    monsters[mid].lit = true;
+                    dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) mid;
+                }
+            }
+            py.misc.current_mana = 500;
+            // Book 2 has Identify; send 'a' for item prompt, '6' for directional spells, and 'o' for Genocide
+            driver.keys(std::string("m") + findBook(1) + sp + (sp == 'e' ? "a\x1b\x1b   " : "6\x1b   "));
+            (void) driver.step();
+            driver.keys(std::string("m") + findBook(2) + sp + "6\x1b   ");
+            (void) driver.step();
+            driver.keys(std::string("m") + findBook(3) + sp + (sp == 'f' || sp == 'e' ? "o\x1b   " : "6\x1b   "));
+            (void) driver.step();
+        }
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "priest-all-books") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 5; y <= 15; ++y)
+            for (int x = 15; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("level", 40);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 1, 1);
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_PRAYER_BOOK)
+                driver.world.inventory("item:" + std::to_string(id), 1, 1);
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        py.misc.class_id = 2; // Priest
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+        py.stats.used[PlayerAttr::A_WIS] = 118;
+        py.flags.spells_learnt = 0xFFFFFFFFu;
+        auto findPrayerBook = [](int idx) -> std::string {
+            int seen = 0;
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == TV_PRAYER_BOOK && seen++ == idx)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        for (int b = 0; b < 4; ++b) {
+            for (char sp = 'a'; sp <= 'h'; ++sp) {
+                int ev_cid = -1;
+                for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+                    if ((creatures_list[cid].defenses & (config::monsters::defense::CD_EVIL | config::monsters::defense::CD_UNDEAD)) ==
+                        (config::monsters::defense::CD_EVIL | config::monsters::defense::CD_UNDEAD)) {
+                        ev_cid = cid;
+                        break;
+                    }
+                }
+                if (ev_cid >= 0 && dg.floor[py.pos.y][py.pos.x + 2].creature_id == 0) {
+                    int mid = next_free_monster_id++;
+                    if (mid < 80) {
+                        monsters[mid] = Monster_t{};
+                        monsters[mid].creature_id = (uint16_t) ev_cid;
+                        monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 2};
+                        monsters[mid].hp = 500;
+                        monsters[mid].lit = true;
+                        dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) mid;
+                    }
+                }
+                py.misc.current_mana = 500;
+                py.misc.current_hp = 100;
+                py.flags.poisoned = 5;
+                py.flags.confused = 5;
+                py.flags.afraid = 5;
+                driver.keys(std::string("p") + findPrayerBook(b) + sp + "6\x1b  ");
+                (void) driver.step();
+            }
+        }
+        // Step a few turns so adjacent evil monster tests Glyph of Warding
+        for (int t = 0; t < 5; ++t) {
+            py.misc.current_hp = py.misc.max_hp;
+            (void) driver.stepTurn();
+        }
+        // Test blind/confused/low-mana priest prayer refusal branches
+        py.flags.blind = 5;
+        driver.keys("p ");
+        (void) driver.step();
+        py.flags.blind = 0;
+        py.flags.confused = 5;
+        driver.keys("p ");
+        (void) driver.step();
+        py.flags.confused = 0;
+        py.misc.current_mana = 0;
+        driver.keys(std::string("p") + findPrayerBook(0) + "*z\x1b" + "p" + findPrayerBook(0) + "a ");
+        (void) driver.step();
+        CHECK(!game.character_is_dead);
         return true;
     }
     return false;

@@ -1930,17 +1930,31 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
                     return std::string(1, (char) ('a' + i));
             return "a";
         };
-        driver.keys("w" + findSub(TV_BOW, 2) + "  f" + findSub(TV_ARROW, -1) + "6  ");
+        driver.keys("w" + findSub(TV_BOW, 2) + "  ");
         (void) driver.step();
+        driver.keys("f" + findSub(TV_ARROW, -1) + "6  ");
         (void) driver.step();
-        driver.keys("w" + findSub(TV_BOW, 4) + "  f" + findSub(TV_ARROW, -1) + "6  ");
+        driver.keys("w" + findSub(TV_BOW, 4) + "  ");
         (void) driver.step();
+        driver.keys("f" + findSub(TV_ARROW, -1) + "6  ");
         (void) driver.step();
-        driver.keys("w" + findSub(TV_BOW, 5) + "  f" + findSub(TV_BOLT, -1) + "6  ");
+        driver.keys("w" + findSub(TV_BOW, 5) + "  ");
         (void) driver.step();
+        driver.keys("f" + findSub(TV_BOLT, -1) + "6  ");
         (void) driver.step();
         py.flags.confused = 3;
         driver.keys("f" + findSub(TV_POTION1, -1) + "  ");
+        (void) driver.step();
+        // Surround player with floor objects so thrown item disappears when landing
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if ((dy != 0 || dx != 0) && dg.floor[py.pos.y + dy][py.pos.x + dx].treasure_id == 0) {
+                    int tid = popt();
+                    dg.floor[py.pos.y + dy][py.pos.x + dx].treasure_id = (uint8_t) tid;
+                    inventoryItemCopyTo(WorldBuilder::itemId("ration"), game.treasure.list[tid]);
+                }
+        py.flags.confused = 0;
+        driver.keys("f" + findSub(TV_POTION1, -1) + "6  ");
         (void) driver.step();
         CHECK(py.pack.unique_items <= 6);
         return true;
@@ -1965,7 +1979,7 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
     }
     if (name == "identify-dungeon-symbols") {
         CHECK(driver.step() == DungeonStep::NeedsInput);
-        const char symbols[] = "#.+':<>*%,~!?/=\\_-()[]{}@ABCDEFGHJKLMNOPQRSTUVWXYZ";
+        const char symbols[] = "#.+':<>*%,~!?/=\\_-()[]{}@ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
         for (char sym : symbols) {
             if (sym == '\0')
                 continue;
@@ -2096,7 +2110,7 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
             return "a";
         };
         py.inventory[PlayerEquipment::Wield].identification |= config::identification::ID_DAMD;
-        // Try wielding over cursed weapon, then show equipment (e), help (?), flip (/), inventory (i), flip (/)
+        // Try wielding over weapon, then show equipment (e), help (?), flip (/), inventory (i), flip (/)
         driver.keys("w" + findCat(TV_SWORD) + " ");
         (void) driver.step();
         driver.keys("e?/i/\x1b");
@@ -2107,6 +2121,34 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         driver.keys("w" + findCat(TV_RING) + "zRy ");
         (void) driver.step();
         driver.keys("w" + findCat(TV_RING) + "\x1b");
+        (void) driver.step();
+        // Now mark Wield and Body cursed and exercise cursed wield + cursed take-off
+        py.inventory[PlayerEquipment::Wield].flags |= config::treasure::flags::TR_CURSED;
+        py.inventory[PlayerEquipment::Body].flags |= config::treasure::flags::TR_CURSED;
+        driver.keys("w" + findCat(TV_SWORD) + "   \x1b");
+        (void) driver.step();
+        driver.keys("ta \x1b");
+        (void) driver.step();
+        driver.keys("tc \x1b");
+        (void) driver.step();
+        // Drop onto an occupied floor tile
+        int tid = popt();
+        dg.floor[py.pos.y][py.pos.x].treasure_id = (uint8_t) tid;
+        inventoryItemCopyTo(WorldBuilder::itemId("ration"), game.treasure.list[tid]);
+        driver.keys("da ");
+        (void) driver.step();
+        // Full pack take-off: first on occupied floor ("You can't carry it."), then empty floor ("Drop it?" -> y)
+        while (py.pack.unique_items < 22) {
+            Inventory_t filler{};
+            inventoryItemCopyTo(WorldBuilder::itemId("dagger"), filler);
+            filler.items_count = 1;
+            if (inventoryCarryItem(filler) < 0)
+                break;
+        }
+        driver.keys("tb \x1b");
+        (void) driver.step();
+        (void) dungeonDeleteObject(py.pos);
+        driver.keys("tby \x1b");
         (void) driver.step();
         CHECK(py.equipment_count >= 10);
         return true;
@@ -2140,6 +2182,123 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
             (void) driver.step();
         }
         CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "ui-inventory-flip-empty") {
+        driver.world.option("random_monsters", 0);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        // Empty pack + empty equipment: 'i', 't', and 'e/' -> "carrying anything"
+        driver.keys("i t e/ \x1b");
+        (void) driver.step();
+        // Pack larger than equipment: 3 items in pack, 1 equipped
+        Inventory_t w{};
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), w);
+        py.inventory[PlayerEquipment::Wield] = w;
+        py.equipment_count = 1;
+        for (int k = 0; k < 3; ++k) {
+            Inventory_t obj{};
+            inventoryItemCopyTo(WorldBuilder::itemId("ration"), obj);
+            obj.items_count = 1;
+            (void) inventoryCarryItem(obj);
+        }
+        driver.keys("i/ \x1b" "e/ \x1b");
+        (void) driver.step();
+        // Equipment larger than pack: 1 item in pack, 4 equipped
+        while (py.pack.unique_items > 1)
+            inventoryDestroyItem(py.pack.unique_items - 1);
+        for (int slot = PlayerEquipment::Head; slot <= PlayerEquipment::Body; ++slot) {
+            if (py.inventory[slot].category_id == TV_NOTHING) {
+                inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[slot]);
+                py.equipment_count++;
+            }
+        }
+        driver.keys("e/ \x1b" "i/ \x1b");
+        (void) driver.step();
+        // Wear TV_BOOTS (ui_inventory.cpp:591-593) and drop an equipped item via d -> / ("Throw off", 877-880)
+        int boots_id = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id)
+            if (game_objects[id].category_id == TV_BOOTS) { boots_id = id; break; }
+        Inventory_t boots{};
+        inventoryItemCopyTo(boots_id >= 0 ? boots_id : WorldBuilder::itemId("dagger"), boots);
+        boots.items_count = 1;
+        int bslot = inventoryCarryItem(boots);
+        if (bslot >= 0) {
+            driver.keys(std::string("w") + (char) ('a' + bslot) + " ");
+            (void) driver.step();
+        }
+        driver.keys("d/a \x1b");
+        (void) driver.step();
+        driver.keys("x i*\x1b" "e*\x1b");
+        (void) driver.step();
+        // Exercise 'x' with Auxiliary weapon equipped, then empty Wield + 'x', and 'w' with only non-wearable ration
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Auxiliary]);
+        driver.keys("x ");
+        (void) driver.step();
+        py.inventory[PlayerEquipment::Wield] = Inventory_t{};
+        driver.keys("x ");
+        (void) driver.step();
+        driver.keys("w ");
+        (void) driver.step();
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "throw-crossbows") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        int lcb = -1, hcb = -1, bolt = -1;
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            std::string n = game_objects[id].name;
+            if (game_objects[id].category_id == TV_BOW && n.find("Light Crossbow") != std::string::npos)
+                lcb = id;
+            if (game_objects[id].category_id == TV_BOW && n.find("Heavy Crossbow") != std::string::npos)
+                hcb = id;
+            if (game_objects[id].category_id == TV_BOLT && bolt < 0)
+                bolt = id;
+        }
+        if (lcb >= 0)
+            driver.world.inventory("item:" + std::to_string(lcb), 1, 1);
+        if (hcb >= 0)
+            driver.world.inventory("item:" + std::to_string(hcb), 1, 1);
+        if (bolt >= 0)
+            driver.world.inventory("item:" + std::to_string(bolt), 4, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto findId = [](int tid) -> std::string {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].id == tid)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        if (lcb >= 0 && bolt >= 0) {
+            driver.keys("w" + findId(lcb) + " ");
+            (void) driver.step();
+            driver.keys("f" + findId(bolt) + "6 ");
+            (void) driver.step();
+        }
+        if (hcb >= 0 && bolt >= 0) {
+            driver.keys("w" + findId(hcb) + " ");
+            (void) driver.step();
+            driver.keys("f" + findId(bolt) + "6 ");
+            (void) driver.step();
+        }
+        // Throw a dagger into a wall with 3x3 neighborhood blocked/occupied -> "The ... disappears."
+        Inventory_t dag{};
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), dag);
+        dag.items_count = 1;
+        int dslot = inventoryCarryItem(dag);
+        if (dslot >= 0) {
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (dy != 0 || dx != 0)
+                        dg.floor[py.pos.y + dy][py.pos.x + dx].feature_id = TILE_GRANITE_WALL;
+            int tid = popt();
+            inventoryItemCopyTo(WorldBuilder::itemId("ration"), game.treasure.list[tid]);
+            dg.floor[py.pos.y][py.pos.x].treasure_id = (uint8_t) tid;
+            driver.keys(std::string("t") + (char) ('a' + dslot) + "6 ");
+            (void) driver.step();
+        }
+        CHECK(!game.character_is_dead);
         return true;
     }
     return false;

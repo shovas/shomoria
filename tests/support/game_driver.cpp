@@ -103,6 +103,11 @@ DungeonStep GameDriver::step() {
     terminal.trace.push_back("step turn=" + std::to_string(dg.game_turn) + " result=" + stepName(result) + " player=" + std::to_string(py.pos.y) + "," + std::to_string(py.pos.x));
     return result;
 }
+DungeonStep GameDriver::stepTurn(const std::string &action, int flush_spaces) {
+    std::string pad(static_cast<size_t>(std::max(0, flush_spaces)), ' ');
+    keys(pad + action + pad);
+    return step();
+}
 DungeonStep GameDriver::advance(int max_steps, bool until_stopped) {
     if (max_steps < 1)
         throw std::runtime_error("Step budget must be positive");

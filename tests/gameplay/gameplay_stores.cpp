@@ -444,16 +444,113 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         store_owners[0].haggles_per = 10;
         store_owners[0].max_insults = 10;
         py.misc.au = 5000;
+        driver.world.inventory("dagger", 1, 1);
+        py.inventory[0].cost = 1000;
         CHECK(driver.step() == DungeonStep::NeedsInput);
         driver.enableInvariantChecks();
-        // Lowball + tiny increments to reach Final Offer, then press RET (\n) to accept Final Offer
-        std::string keys = "6pa500\n";
-        for (int i = 0; i < 8; ++i)
-            keys += "+1\n";
-        keys += "\n\x1b\x1b\x1b";
+        // Lowball + tiny increments to reach Final Offer, then press RET (\n) to accept Final Offer, then sell with counter-offers
+        std::string keys = "6pa950\n";
+        for (int i = 0; i < 10; ++i)
+            keys += "+5\n";
+        keys += "\nsa1050\n";
+        for (int i = 0; i < 10; ++i)
+            keys += "-5\n";
+        keys += "\n";
         driver.keys(keys);
         (void) driver.step();
+        // Inside store: exercise max_gold cap on sell, then no-need-to-bargain
+        py.misc.au = 50000;
+        store_owners[0].max_cost = 1000;
+        Inventory_t gem{};
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), gem);
+        gem.cost = 5000;
+        gem.items_count = 1;
+        (void) inventoryCarryItem(gem);
+        Inventory_t cheap{};
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), cheap);
+        cheap.cost = 200;
+        cheap.items_count = 1;
+        (void) inventoryCarryItem(cheap);
+        driver.keys("say\x1b");
+        (void) driver.step();
+        stores[0].good_purchases = 200;
+        store_owners[0].max_cost = 10000;
+        driver.keys("say\x1b");
+        (void) driver.step();
+        // Purchase with good_purchases = 200 -> storeNoNeedToBargain on purchase, then fill store to evict oldest
+        stores[0].unique_items_counter = 24;
+        for (int i = 0; i < 24; ++i) {
+            stores[0].inventory[i].cost = 500 + i;
+            inventoryItemCopyTo(WorldBuilder::itemId("ration"), stores[0].inventory[i].item);
+            stores[0].inventory[i].item.sub_category_id = (uint8_t) i;
+        }
+        driver.keys("pay \x1b\x1b");
+        (void) driver.step();
+        // Also test insufficient gold on purchase ("You do not have enough gold.")
+        py.misc.au = 1;
+        stores[0].inventory[0].cost = 5000;
+        driver.keys("6pa ");
+        (void) driver.step();
+        driver.keys("\x1b\x1b");
+        (void) driver.step();
         CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-sell-caps") {
+        driver.world.option("random_monsters", 0);
+        driver.world.object("item:372", start.y, start.x + 1, 1);
+        py.misc.au = 50000;
+        // General Store (stores[0]) buys TV_FOOD, TV_FLASK, TV_SPIKE; keep count=1 so 'sa' skips quantity prompt
+        driver.world.inventory("ration", 1, 1);
+        driver.world.inventory("flask_of_oil", 1, 1);
+        driver.world.inventory("iron_spike", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        // 1) Item worth more than store owner's max_cost -> "I have not the money..."
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 1000;
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].cost = 50000;
+        driver.keys("6say ");
+        (void) driver.step();
+        CHECK(py.misc.au > 50000);
+        // 2) good_purchases high -> "After a long bargaining session..."
+        store_owners[0].max_cost = 10000;
+        stores[0].good_purchases = 200;
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].cost = 200;
+        driver.keys("say ");
+        (void) driver.step();
+        // 3) Haggle sell counter-offers: high (>max_per), middle, and low (<min_per insult)
+        stores[0].good_purchases = 0;
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            py.inventory[i].cost = 1000;
+        driver.keys("sa5000\n1200\n1\n   \x1b\x1b");
+        (void) driver.step();
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "store-all-shops-sell") {
+        driver.world.option("random_monsters", 0);
+        // Place stores 1..5 (Armory..Magic Shop) east of start and carry one matching item per store
+        for (int s = 1; s <= 5; ++s) {
+            driver.world.object("item:" + std::to_string(372 + s), start.y, start.x + s, 1);
+        }
+        driver.world.inventory("soft_leather_armour", 1, 1); // Armory
+        driver.world.inventory("dagger", 1, 1);              // Weaponsmith
+        driver.world.inventory("mace", 1, 1);                // Temple
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_SCROLL1) {
+                driver.world.inventory("item:" + std::to_string(id), 1, 1); // Alchemist & Magic Shop
+                break;
+            }
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        for (int s = 1; s <= 5; ++s) {
+            // Walk east onto store s, press 's' (evaluates store_buy[s] across all items), then ESC out
+            driver.keys("6s\x1b\x1b");
+            (void) driver.step();
+        }
+        CHECK(!game.character_is_dead);
         return true;
     }
     return false;

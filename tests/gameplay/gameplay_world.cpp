@@ -1772,8 +1772,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string("y") + std::string(1000, ' '));
             bool rejected_resurrection = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_resurrection = true;
             }
@@ -1808,8 +1808,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected = true;
             }
@@ -1847,8 +1847,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected_inventory = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_inventory = true;
             }
@@ -1884,8 +1884,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected_store = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_store = true;
             }
@@ -1921,8 +1921,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected_creature_coordinate = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_creature_coordinate = true;
             }
@@ -1961,8 +1961,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected_treasure_coordinate = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_treasure_coordinate = true;
             }
@@ -1986,8 +1986,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
                 driver.keys(std::string(1000, ' '));
                 bool rejected_file = false;
                 try {
-                    bool generate = true;
-                    (void) loadGame(generate);
+                    bool generate_file = true;
+                    (void) loadGame(generate_file);
                 } catch (const TerminalExit &) {
                     rejected_file = true;
                 }
@@ -2121,8 +2121,8 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             driver.keys(std::string(1000, ' '));
             bool rejected_open = false;
             try {
-                bool generate = true;
-                (void) loadGame(generate);
+                bool generate_attempt = true;
+                (void) loadGame(generate_attempt);
             } catch (const TerminalExit &) {
                 rejected_open = true;
             }

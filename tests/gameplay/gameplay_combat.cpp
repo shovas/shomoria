@@ -213,13 +213,13 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(driver.step() == DungeonStep::NeedsInput);
         int monster_id = dg.floor[py.pos.y][py.pos.x + 1].creature_id;
         CHECK(monster_id > 1);
-        Coord_t start = monsters[monster_id].pos;
+        Coord_t mon_start = monsters[monster_id].pos;
         monsters[monster_id].speed = 1;
         monsters[monster_id].lit = true;
         monsters[monster_id].confused_amount = 2;
         setRandomSeed(42);
         updateMonsters(true);
-        CHECK(monsters[monster_id].pos.x > start.x);
+        CHECK(monsters[monster_id].pos.x > mon_start.x);
         CHECK(monsters[monster_id].confused_amount == 1);
         return true;
     }
@@ -678,6 +678,18 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(driver.step() == DungeonStep::ActionCompleted);
         driver.keys(std::string("/") + (char) creatures_list[wight_id].sprite + "y\x1b");
         CHECK(driver.step() == DungeonStep::ActionCompleted);
+        // Slow creatures (speed <= 0) for recall.cpp speed-adverb branches
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if (creatures_list[cid].speed <= 9) {
+                creature_recall[cid] = Recall_t{};
+                creature_recall[cid].kills = 1;
+                creature_recall[cid].movement = config::monsters::move::CM_MOVE_NORMAL;
+                driver.keys(std::string("/") + (char) creatures_list[cid].sprite + "y\x1b");
+                (void) driver.step();
+                if (creatures_list[cid].speed <= 8)
+                    break;
+            }
+        }
         return true;
     }
     if (name == "monster-ai-and-attacks") {
@@ -884,50 +896,243 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         py.misc.mana = 200;
         py.misc.current_mana = 200;
         CHECK(driver.step() == DungeonStep::NeedsInput);
-        inventoryItemCopyTo(97, py.inventory[PlayerEquipment::Body]);
         inventoryItemCopyTo(266, py.inventory[PlayerEquipment::Light]);
         py.inventory[PlayerEquipment::Light].misc_use = 500;
-        py.equipment_count += 2;
-        py.pack.weight += py.inventory[PlayerEquipment::Body].weight + py.inventory[PlayerEquipment::Light].weight;
+        py.equipment_count += 1;
+        py.pack.weight += py.inventory[PlayerEquipment::Light].weight;
 
-        // Place first creature matching each attack type 1..24 in turn and step 3 turns
-        for (int atype = 1; atype <= 24; ++atype) {
-            int found_cid = -1;
-            for (int cid = 0; cid < MON_MAX_CREATURES && found_cid < 0; ++cid) {
-                for (int a = 0; a < MON_MAX_ATTACKS; ++a) {
-                    int atk = creatures_list[cid].damage[a];
-                    if (atk > 0 && monster_attacks[atk].type_id == atype) {
-                        found_cid = cid;
-                        break;
+        // Place first creature matching each attack type 1..24 and description 1..19
+        for (int pass = 0; pass < 2; ++pass) {
+            int max_val = (pass == 0) ? 24 : 19;
+            for (int target = 1; target <= max_val; ++target) {
+                int found_cid = -1;
+                for (int cid = 0; cid < MON_MAX_CREATURES && found_cid < 0; ++cid) {
+                    for (int a = 0; a < MON_MAX_ATTACKS; ++a) {
+                        int atk = creatures_list[cid].damage[a];
+                        if (atk <= 0)
+                            continue;
+                        int val = (pass == 0) ? monster_attacks[atk].type_id : monster_attacks[atk].description_id;
+                        if (val == target) {
+                            found_cid = cid;
+                            break;
+                        }
                     }
                 }
+                if (found_cid < 0)
+                    continue;
+                for (int y = 4; y <= 14; ++y)
+                    for (int x = 14; x <= 32; ++x)
+                        if (dg.floor[y][x].creature_id > 1)
+                            dg.floor[y][x].creature_id = 0;
+                next_free_monster_id = config::monsters::MON_MIN_INDEX_ID;
+                int mid = next_free_monster_id++;
+                monsters[mid] = Monster_t{};
+                monsters[mid].creature_id = (uint16_t) found_cid;
+                monsters[mid].hp = 500;
+                monsters[mid].speed = 2;
+                monsters[mid].lit = true;
+                int nturns = (pass == 1 && target == 19) ? 60 : ((pass == 1 && target >= 15) ? 25 : 12);
+                for (int t = 0; t < nturns; ++t) {
+                    game.character_is_dead = false;
+                    if (dg.floor[py.pos.y][py.pos.x + 1].creature_id != (uint8_t) mid) {
+                        dg.floor[monsters[mid].pos.y][monsters[mid].pos.x].creature_id = 0;
+                        monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
+                        dg.floor[py.pos.y][py.pos.x + 1].creature_id = (uint8_t) mid;
+                    }
+                    monsters[mid].distance_from_player = 1;
+                    py.flags.paralysis = 0;
+                    py.flags.confused = 0;
+                    py.flags.blind = 0;
+                    py.flags.afraid = 0;
+                    py.flags.poisoned = 0;
+                    py.flags.free_action = (t % 2 == 0);
+                    for (int s = 0; s < 6; ++s) {
+                        py.stats.max[s] = 118;
+                        py.stats.current[s] = 118;
+                        py.stats.used[s] = 118;
+                    }
+                    py.misc.au = 5000;
+                    py.misc.max_hp = 30000;
+                    py.misc.current_hp = 30000;
+                    if (py.pack.unique_items == 0) {
+                        Inventory_t obj{};
+                        inventoryItemCopyTo(266, obj);
+                        obj.items_count = 1;
+                        (void) inventoryCarryItem(obj);
+                    }
+                    (void) driver.stepTurn();
+                    if (game.character_is_dead)
+                        break;
+                }
+            }
+        }
+        CHECK(py.misc.max_hp == 30000);
+        return true;
+    }
+    if (name == "monster-spell-corpus") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 16; ++y)
+            for (int x = 14; x <= 34; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 30000);
+        driver.world.player("hp", 30000);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 5, 1);
+        py.misc.mana = 200;
+        py.misc.current_mana = 200;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(266, py.inventory[PlayerEquipment::Light]);
+        py.inventory[PlayerEquipment::Light].misc_use = 500;
+        py.equipment_count += 1;
+
+        // Exercise each monster spell bit (bits 4..23: teleport, wounds, status, summon, drain, breaths)
+        for (int bit = 4; bit <= 23; ++bit) {
+            uint32_t mask = 1u << bit;
+            int found_cid = -1;
+            for (int cid = 0; cid < MON_MAX_CREATURES && found_cid < 0; ++cid) {
+                if ((creatures_list[cid].spells & mask) != 0)
+                    found_cid = cid;
             }
             if (found_cid < 0)
                 continue;
-            // Clear existing monsters
-            for (int y = 4; y <= 14; ++y)
-                for (int x = 14; x <= 32; ++x)
+            for (int y = 4; y <= 16; ++y)
+                for (int x = 14; x <= 34; ++x)
                     if (dg.floor[y][x].creature_id > 1)
                         dg.floor[y][x].creature_id = 0;
             next_free_monster_id = config::monsters::MON_MIN_INDEX_ID;
             int mid = next_free_monster_id++;
             monsters[mid] = Monster_t{};
             monsters[mid].creature_id = (uint16_t) found_cid;
-            monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
+            monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 2};
             monsters[mid].hp = 500;
-            monsters[mid].speed = 1;
-            dg.floor[py.pos.y][py.pos.x + 1].creature_id = (uint8_t) mid;
-            for (int t = 0; t < 3; ++t) {
+            monsters[mid].speed = 12;
+            monsters[mid].distance_from_player = 2;
+            monsters[mid].lit = true;
+            dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) mid;
+
+            // Place a dummy monster adjacent to player so breath/area effects hit another monster too
+            int did = next_free_monster_id++;
+            monsters[did] = Monster_t{};
+            monsters[did].creature_id = 0;
+            monsters[did].pos = Coord_t{py.pos.y + 1, py.pos.x};
+            monsters[did].hp = 100;
+            monsters[did].speed = 1;
+            monsters[did].distance_from_player = 1;
+            monsters[did].lit = true;
+            dg.floor[py.pos.y + 1][py.pos.x].creature_id = (uint8_t) did;
+
+            for (int t = 0; t < 20; ++t) {
                 py.flags.paralysis = 0;
                 py.flags.confused = 0;
                 py.flags.blind = 0;
                 py.flags.afraid = 0;
+                py.flags.slow = 0;
                 py.misc.current_hp = py.misc.max_hp;
-                driver.keys(" " + std::string(16, ' '));
-                (void) driver.step();
+                py.misc.current_mana = py.misc.mana;
+                (void) driver.stepTurn();
+                if (game.character_is_dead)
+                    break;
             }
         }
-        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "monster-door-bash-ext") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 5000);
+        driver.world.player("hp", 5000);
+        driver.world.player("food", 5000);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        // 1) Stuck closed door (misc_use = -1) + high-HP monster with CM_OPEN_DOOR
+        int d1 = popt();
+        inventoryItemCopyTo(config::dungeon::objects::OBJ_CLOSED_DOOR, game.treasure.list[d1]);
+        game.treasure.list[d1].misc_use = -1;
+        dg.floor[py.pos.y][py.pos.x + 1].treasure_id = (uint8_t) d1;
+        dg.floor[py.pos.y][py.pos.x + 1].feature_id = TILE_BLOCKED_FLOOR;
+        int opener_cid = -1, basher_cid = -1;
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if (opener_cid < 0 && (creatures_list[cid].movement & config::monsters::move::CM_OPEN_DOOR) != 0 &&
+                (creatures_list[cid].movement & config::monsters::move::CM_MOVE_NORMAL) != 0)
+                opener_cid = cid;
+            if (basher_cid < 0 && (creatures_list[cid].movement & config::monsters::move::CM_OPEN_DOOR) == 0 &&
+                (creatures_list[cid].movement & config::monsters::move::CM_MOVE_NORMAL) != 0)
+                basher_cid = cid;
+        }
+        int m1 = next_free_monster_id++;
+        monsters[m1] = Monster_t{};
+        monsters[m1].creature_id = (uint16_t) opener_cid;
+        monsters[m1].pos = Coord_t{py.pos.y, py.pos.x + 2};
+        monsters[m1].hp = 500;
+        monsters[m1].speed = 5;
+        monsters[m1].lit = true;
+        dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) m1;
+
+        // 2) Closed door (misc_use = 0) + high-HP monster without CM_OPEN_DOOR
+        int d2 = popt();
+        inventoryItemCopyTo(config::dungeon::objects::OBJ_CLOSED_DOOR, game.treasure.list[d2]);
+        game.treasure.list[d2].misc_use = 0;
+        dg.floor[py.pos.y][py.pos.x - 1].treasure_id = (uint8_t) d2;
+        dg.floor[py.pos.y][py.pos.x - 1].feature_id = TILE_BLOCKED_FLOOR;
+        int m2 = next_free_monster_id++;
+        monsters[m2] = Monster_t{};
+        monsters[m2].creature_id = (uint16_t) basher_cid;
+        monsters[m2].pos = Coord_t{py.pos.y, py.pos.x - 2};
+        monsters[m2].hp = 500;
+        monsters[m2].speed = 5;
+        monsters[m2].lit = true;
+        dg.floor[py.pos.y][py.pos.x - 2].creature_id = (uint8_t) m2;
+
+        for (int t = 0; t < 15; ++t) {
+            py.misc.current_hp = py.misc.max_hp;
+            (void) driver.stepTurn();
+        }
+        // 3) Glyph of Warding protection (monster.cpp:542-559)
+        int rtid = popt();
+        inventoryItemCopyTo(config::dungeon::objects::OBJ_SCARE_MON, game.treasure.list[rtid]);
+        dg.floor[py.pos.y][py.pos.x].treasure_id = (uint8_t) rtid;
+        int m4 = next_free_monster_id++;
+        monsters[m4] = Monster_t{};
+        monsters[m4].creature_id = (uint16_t) WorldBuilder::creatureId("balrog");
+        monsters[m4].pos = Coord_t{py.pos.y - 1, py.pos.x};
+        monsters[m4].hp = 500;
+        monsters[m4].speed = 3;
+        monsters[m4].lit = true;
+        dg.floor[py.pos.y - 1][py.pos.x].creature_id = (uint8_t) m4;
+        int m5 = next_free_monster_id++;
+        monsters[m5] = Monster_t{};
+        monsters[m5].creature_id = (uint16_t) WorldBuilder::creatureId("kobold");
+        monsters[m5].pos = Coord_t{py.pos.y + 1, py.pos.x};
+        monsters[m5].hp = 50;
+        monsters[m5].speed = 3;
+        monsters[m5].lit = true;
+        dg.floor[py.pos.y + 1][py.pos.x].creature_id = (uint8_t) m5;
+        for (int t = 0; t < 10; ++t) {
+            py.misc.current_hp = py.misc.max_hp;
+            (void) driver.stepTurn();
+        }
+        // 4) Multiplying monster in open floor
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
+            if ((creatures_list[cid].movement & config::monsters::move::CM_MULTIPLY) != 0) {
+                int m3 = next_free_monster_id++;
+                monsters[m3] = Monster_t{};
+                monsters[m3].creature_id = (uint16_t) cid;
+                monsters[m3].pos = Coord_t{py.pos.y + 2, py.pos.x};
+                monsters[m3].hp = 100;
+                monsters[m3].speed = 3;
+                monsters[m3].lit = true;
+                dg.floor[py.pos.y + 2][py.pos.x].creature_id = (uint8_t) m3;
+                for (int t = 0; t < 20; ++t) {
+                    py.flags.rest = 0;
+                    py.misc.current_hp = py.misc.max_hp;
+                    (void) driver.stepTurn();
+                }
+                break;
+            }
+        }
+        CHECK(!game.character_is_dead);
         return true;
     }
     return false;

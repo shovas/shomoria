@@ -22,7 +22,7 @@ For tiered runs with physical-core parallelism and background priority:
 ```sh
 python3 tests/run_tests.py --mode quick   # unit, builder, invariant, declarative, meta (<60s)
 python3 tests/run_tests.py --mode normal  # full Debug build + all CTest targets
-python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap + Valgrind (+ --coverage optional)
+python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap + ASan+UBSan (if libasan present) + Valgrind + 50 generated cases (+ --coverage / --min-coverage)
 ```
 
 ## Programmatic scenarios

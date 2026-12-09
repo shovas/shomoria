@@ -6,9 +6,11 @@ import argparse
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +41,19 @@ def wrap_priority(cmd: list[str], nice_val: int | None, ionice_cls: int | None) 
     return prefix + cmd
 
 
+def has_asan() -> bool:
+    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+    if not cxx:
+        return False
+    res = subprocess.run(
+        [cxx, "-fsanitize=address", "-x", "c++", "-", "-o", "/dev/null"],
+        input="int main() { return 0; }\n",
+        text=True,
+        capture_output=True,
+    )
+    return res.returncode == 0
+
+
 def run_step(cmd: list[str], nice_val: int | None, ionice_cls: int | None, env: dict[str, str] | None = None) -> None:
     full_cmd = wrap_priority(cmd, nice_val, ionice_cls)
     print("+", " ".join(full_cmd), flush=True)
@@ -52,7 +67,9 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=detect_physical_cores())
     parser.add_argument("--nice", type=int, default=10)
     parser.add_argument("--ionice", type=int, default=3)
-    parser.add_argument("--coverage", action="store_true", help="Also run a gcov coverage pass in full mode")
+    parser.add_argument("--coverage", action="store_true", help="Run a gcov coverage pass and print src/ line summary")
+    parser.add_argument("--min-coverage", type=float, default=None, help="Fail if gcov src/ line coverage percentage is below this threshold")
+    parser.add_argument("--sanitizers", action="store_true", help="Run an ASan+UBSan pass (-DUMORIA_SANITIZERS=ON)")
     args = parser.parse_args()
 
     if args.jobs < 1:
@@ -103,6 +120,7 @@ def main() -> int:
 
         rel_dir = ROOT / "build-release-verify"
         ub_dir = ROOT / "build-ub-verify"
+        san_dir = ROOT / "build-san-verify"
         try:
             run_step(
                 ["cmake", "-S", ".", "-B", str(rel_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Release"],
@@ -132,8 +150,23 @@ def main() -> int:
                 run_step(["ctest", "--test-dir", str(ub_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
                 executed.append("full: UB-trap CTest")
 
+            if platform.system() == "Linux" and (args.sanitizers or has_asan()):
+                san_env = os.environ.copy()
+                san_env["ASAN_OPTIONS"] = "detect_leaks=1"
+                san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
+                san_env["LSAN_OPTIONS"] = f"suppressions={ROOT / 'tests/lsan.supp'}"
+                run_step(
+                    ["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON"],
+                    args.nice,
+                    args.ionice,
+                )
+                run_step(["cmake", "--build", str(san_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
+                run_step(["ctest", "--test-dir", str(san_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice, env=san_env)
+                executed.append("full: ASan+UBSan CTest")
+            elif platform.system() == "Linux":
+                print("Note: libasan is unavailable on this host; skipping -DUMORIA_SANITIZERS=ON (UB-trap + Valgrind still run).", file=sys.stderr)
+
             if platform.system() == "Linux" and shutil.which("valgrind"):
-                import tempfile
                 with tempfile.TemporaryDirectory(prefix="umoria-vg-") as vg_dir:
                     vg_path = Path(vg_dir)
                     res_dir = build_dir / "umoria"
@@ -154,23 +187,84 @@ def main() -> int:
                         print("+", " ".join(vg_cmd), flush=True)
                         subprocess.run(vg_cmd, cwd=vg_path, check=True)
                     executed.append("full: Valgrind leak-check (3 suites)")
+
+            run_step(
+                [
+                    sys.executable,
+                    str(ROOT / "tests/generate_scenarios.py"),
+                    "--build-dir",
+                    str(build_dir),
+                    "--seed",
+                    "2026",
+                    "--cases",
+                    "50",
+                    "--timeout",
+                    "5",
+                ],
+                args.nice,
+                args.ionice,
+            )
+            executed.append("full: 50 generated property scenarios")
         finally:
             shutil.rmtree(rel_dir, ignore_errors=True)
             shutil.rmtree(ub_dir, ignore_errors=True)
+            shutil.rmtree(san_dir, ignore_errors=True)
 
-        if args.coverage:
-            cov_dir = ROOT / "build-cov-verify"
-            try:
-                run_step(
-                    ["cmake", "-S", ".", "-B", str(cov_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_COVERAGE=ON"],
-                    args.nice,
-                    args.ionice,
-                )
-                run_step(["cmake", "--build", str(cov_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
-                run_step(["ctest", "--test-dir", str(cov_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
-                executed.append("full: Coverage CTest")
-            finally:
-                shutil.rmtree(cov_dir, ignore_errors=True)
+        if args.sanitizers and args.mode != "full":
+            pass
+    if args.sanitizers and args.mode != "full":
+        san_dir = ROOT / "build-san-verify"
+        try:
+            san_env = os.environ.copy()
+            san_env["ASAN_OPTIONS"] = "detect_leaks=1"
+            san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
+            san_env["LSAN_OPTIONS"] = f"suppressions={ROOT / 'tests/lsan.supp'}"
+            run_step(["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON"], args.nice, args.ionice)
+            run_step(["cmake", "--build", str(san_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
+            run_step(["ctest", "--test-dir", str(san_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice, env=san_env)
+            executed.append("sanitizers: ASan+UBSan CTest")
+        finally:
+            shutil.rmtree(san_dir, ignore_errors=True)
+
+    if args.coverage:
+        cov_dir = ROOT / "build-cov-verify"
+        try:
+            run_step(
+                ["cmake", "-S", ".", "-B", str(cov_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_COVERAGE=ON"],
+                args.nice,
+                args.ionice,
+            )
+            run_step(["cmake", "--build", str(cov_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
+            run_step(["ctest", "--test-dir", str(cov_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
+            by_file: dict[str, tuple[float, int, int, int]] = {}
+            with tempfile.TemporaryDirectory(prefix="umoria-gcov-") as gcov_tmp:
+                for gcda in sorted((cov_dir / "CMakeFiles" / "umoria_core.dir").rglob("*.gcda")):
+                    out = subprocess.check_output(["gcov", "-b", "-c", str(gcda)], cwd=gcov_tmp, text=True, stderr=subprocess.DEVNULL)
+                    cur_file: str | None = None
+                    for line in out.splitlines():
+                        if line.startswith("File '"):
+                            cur_file = line.split("'")[1]
+                        elif line.startswith("Lines executed:") and cur_file and ("/src/" in cur_file or cur_file.startswith("src/")):
+                            m = re.search(r"Lines executed:([0-9.]+)% of (\d+)", line)
+                            if m:
+                                pct = float(m.group(1))
+                                total = int(m.group(2))
+                                executed_lines = round(pct * total / 100.0)
+                                fname = "src/" + cur_file.split("/src/")[-1] if "/src/" in cur_file else cur_file
+                                by_file[fname] = (pct, total - executed_lines, executed_lines, total)
+                            cur_file = None
+            tot_exec = sum(v[2] for v in by_file.values())
+            tot_lines = sum(v[3] for v in by_file.values())
+            tot_pct = (100.0 * tot_exec / tot_lines) if tot_lines else 0.0
+            for fname, (pct, uncov, ex, total) in sorted(by_file.items(), key=lambda kv: kv[1][1], reverse=True)[:10]:
+                print(f"gcov: {pct:6.2f}%  {ex:4d}/{total:<4d} (uncov {uncov:3d})  {fname}")
+            print(f"gcov TOTAL: {tot_exec}/{tot_lines} ({tot_pct:.2f}%)")
+            if args.min_coverage is not None and tot_pct < args.min_coverage:
+                print(f"Coverage {tot_pct:.2f}% is below --min-coverage {args.min_coverage:.2f}%", file=sys.stderr)
+                return 1
+            executed.append(f"coverage: gcov {tot_pct:.2f}%")
+        finally:
+            shutil.rmtree(cov_dir, ignore_errors=True)
 
     elapsed = round(time.monotonic() - started, 2)
     print(f"Runner complete: mode={args.mode} jobs={args.jobs} duration={elapsed}s checks={executed}")
