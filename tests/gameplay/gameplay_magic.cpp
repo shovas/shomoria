@@ -773,5 +773,130 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(py.misc.current_hp <= py.misc.max_hp);
         return true;
     }
+    if (name == "spells-recharge-and-area") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.terrain(py.pos.y, py.pos.x + 2, "wall", 1);
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 3, 200, 500);
+        driver.world.monster("skeleton_orc", py.pos.y + 1, py.pos.x + 2, 200, 500);
+        driver.world.monster("black_orc", py.pos.y - 1, py.pos.x + 2, 200, 500);
+
+        py.misc.class_id = 1;
+        py.misc.level = 40;
+        py.stats.used[PlayerAttr::A_INT] = 118;
+        py.stats.modified[PlayerAttr::A_INT] = 118;
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+        py.flags.spells_learnt = 0x7FFFFFFFu;
+        py.misc.max_hp = 500;
+        py.misc.current_hp = 500;
+
+        // Book 2 (319) for Wall to Mud, Book 4 (321) for Recharge II / Word of Destruction / Genocide
+        driver.world.inventory("item:319", 1, 1);
+        driver.world.inventory("item:321", 1, 1);
+        driver.world.inventory("item:270", 1, 1); // wand to recharge repeatedly
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+
+        auto findSlot = [](int cat, int sub = -1) -> char {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == cat && (sub < 0 || py.inventory[i].sub_category_id == sub))
+                    return (char) ('a' + i);
+            return 'a';
+        };
+        std::string b2(1, findSlot(TV_MAGIC_BOOK, 65));
+        std::string b4(1, findSlot(TV_MAGIC_BOOK, 67));
+        std::string w(1, findSlot(TV_WAND));
+        // Wall to Mud (i) east, Recharge II (b) on wand multiple times, Word of Destruction (f), Genocide (g + 'o')
+        driver.keys("m" + b2 + "i6 ");
+        (void) driver.step();
+        for (int r = 0; r < 5; ++r) {
+            if (py.pack.unique_items >= 3) {
+                driver.keys("m" + b4 + "b" + w + " ");
+                (void) driver.step();
+            }
+        }
+        driver.keys("m" + b4 + "f ");
+        (void) driver.step();
+        driver.keys("m" + b4 + "go ");
+        (void) driver.step();
+        CHECK(py.misc.current_mana < 500);
+        return true;
+    }
+    if (name == "spells-and-menus-coverage") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.object("closed_door", py.pos.y, py.pos.x + 2, 1);
+        driver.world.object("ration", py.pos.y + 1, py.pos.x + 1, 1);
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 3, 200, 500);
+        py.misc.class_id = 1;
+        py.misc.level = 40;
+        py.stats.used[PlayerAttr::A_INT] = 118;
+        py.stats.modified[PlayerAttr::A_INT] = 118;
+        py.misc.mana = 500;
+        py.misc.current_mana = 500;
+        py.flags.spells_learnt = 0x7FFFFFFFu;
+        driver.world.inventory("item:318", 1, 1); // Beginners-Magick
+        // Staff of Speed Monsters and Staff of Slow Monsters
+        for (const char *sname : {"Speed", "Slow Monsters"}) {
+            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+                if (game_objects[id].category_id == TV_STAFF && std::string(game_objects[id].name).find(sname) != std::string::npos) {
+                    driver.world.inventory("item:" + std::to_string(id), 1, 1);
+                    break;
+                }
+            }
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        for (int i = 0; i < py.pack.unique_items; ++i)
+            if (py.inventory[i].category_id == TV_STAFF)
+                py.inventory[i].misc_use = 10;
+        // Press '*' at spell prompt to list spells, then cast Magic Missile
+        driver.keys("ma*a6 ");
+        (void) driver.step();
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            if (py.inventory[i].category_id == TV_STAFF) {
+                driver.keys(std::string("u") + (char) ('a' + i) + "  ");
+                (void) driver.step();
+            }
+        }
+        CHECK(py.misc.current_mana <= 500);
+        return true;
+    }
+    if (name == "spells-potions-and-scrolls-ext") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 2, 200, 500);
+        driver.world.monster("skeleton_orc", py.pos.y + 1, py.pos.x + 2, 200, 500);
+        py.misc.exp = 500;
+        py.misc.max_exp = 1000;
+        // Add Potion of Gain Experience, Lose Experience, Restore Life Levels, and Scroll of Genocide / Mass Genocide / Magic Mapping
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            std::string n = game_objects[id].name;
+            if (game_objects[id].category_id == TV_POTION1 &&
+                (n.find("Experience") != std::string::npos || n.find("Restore Life") != std::string::npos))
+                driver.world.inventory("item:" + std::to_string(id), 1, 1);
+            if (game_objects[id].category_id == TV_SCROLL1 &&
+                (n.find("Mapping") != std::string::npos || n.find("Genocide") != std::string::npos))
+                driver.world.inventory("item:" + std::to_string(id), 1, 1);
+        }
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        while (py.pack.unique_items > 0) {
+            if (py.inventory[0].category_id == TV_POTION1) {
+                driver.keys("qa        ");
+            } else {
+                std::string sname = game_objects[py.inventory[0].id].name;
+                bool single_genocide = sname.find("Genocide") != std::string::npos && sname.find("Mass") == std::string::npos;
+                driver.keys(single_genocide ? "rao        " : "ra        ");
+            }
+            (void) driver.step();
+        }
+        CHECK(py.pack.unique_items == 0);
+        return true;
+    }
     return false;
 }

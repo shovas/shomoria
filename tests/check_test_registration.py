@@ -71,6 +71,7 @@ def main() -> int:
         ("unit", r"set\(unit_scenarios\s+([^\)]+)\)", ROOT / "unit/unit_tests.cpp"),
         ("builder", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(builder\.", ROOT / "headless/builder_tests.cpp"),
         ("invariant", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(invariant\.", ROOT / "headless/invariant_tests.cpp"),
+        ("soak", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(soak\.", ROOT / "soak/soak_tests.cpp"),
     ]:
         m = re.search(pattern, cmake_text, re.S)
         if not m:

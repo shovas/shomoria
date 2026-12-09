@@ -8,7 +8,7 @@
 #include "headers.h"
 
 // Save the store's last increment value.
-static int16_t store_last_increment;
+static int32_t store_last_increment;
 
 static bool storeNoNeedToBargain(Store_t const &store, int32_t min_price);
 static void storeUpdateBargainingSkills(Store_t &store, int32_t price, int32_t min_price);
@@ -314,7 +314,7 @@ static bool storeGetHaggle(const char *prompt, int32_t &new_offer, int offer_cou
             if (adjustment == 0) {
                 increment = false;
             } else {
-                store_last_increment = (int16_t) adjustment;
+                store_last_increment = adjustment;
             }
         } else if ((offer_count != 0) && *msg == '\0') {
             adjustment = store_last_increment;
@@ -512,7 +512,7 @@ static BidState storePurchaseHaggle(int store_id, int32_t &price, Inventory_t co
 
                 // Set the automatic haggle increment so that RET will give
                 // a new_offer equal to the final_asking_price price.
-                store_last_increment = (int16_t) (final_asking_price - new_offer);
+                store_last_increment = final_asking_price - new_offer;
                 final_flag++;
 
                 if (final_flag > 3) {
@@ -733,7 +733,7 @@ static BidState storeSellHaggle(int store_id, int32_t &price, Inventory_t const 
 
                     // Set the automatic haggle increment so that RET will give
                     // a new_offer equal to the final_asking_price price.
-                    store_last_increment = (int16_t) (final_asking_price - new_offer);
+                    store_last_increment = final_asking_price - new_offer;
                     final_flag++;
 
                     if (final_flag > 3) {

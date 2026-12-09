@@ -1975,6 +1975,142 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(driver.terminal.trace.size() > 0);
         return true;
     }
+    if (name == "ui-inventory-full-pack") {
+        driver.world.option("random_monsters", 0);
+        for (int i = 0; i < PlayerEquipment::Wield; ++i)
+            driver.world.inventory("dagger", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Wield]);
+        py.equipment_count++;
+        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
+        driver.enableInvariantChecks();
+        // Try taking off with full pack -> refused; drop with invalid counts -> valid drop -> takeoff succeeds
+        driver.keys("ta da0\n da99\n da1\n ta ");
+        for (int k = 0; k < 4; ++k)
+            (void) driver.step();
+        CHECK(py.pack.unique_items <= PlayerEquipment::Wield);
+        return true;
+    }
+    if (name == "item-description-chests-and-charges") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        obj_desc_t desc{};
+        // Chest states
+        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+            if (game_objects[id].category_id == TV_CHEST) {
+                Inventory_t chest{};
+                inventoryItemCopyTo(id, chest);
+                chest.identification = config::identification::ID_KNOWN2;
+                for (uint32_t fl : {0u, (uint32_t) config::treasure::chests::CH_LOCKED, (uint32_t) config::treasure::chests::CH_TRAPPED,
+                                    (uint32_t) config::treasure::chests::CH_LOSE_STR, (uint32_t) config::treasure::chests::CH_POISON,
+                                    (uint32_t) config::treasure::chests::CH_PARALYSED, (uint32_t) config::treasure::chests::CH_EXPLODE,
+                                    (uint32_t) config::treasure::chests::CH_SUMMON}) {
+                    chest.flags = fl;
+                    itemDescription(desc, chest, true);
+                    CHECK(desc[0] != '\0');
+                }
+                break;
+            }
+        }
+        // Wands/staves/lights with 0, 1, 5 charges, known vs unknown
+        for (int cat : {TV_WAND, TV_STAFF, TV_LIGHT}) {
+            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
+                if (game_objects[id].category_id == cat) {
+                    Inventory_t item{};
+                    inventoryItemCopyTo(id, item);
+                    for (int ch : {0, 1, 5}) {
+                        item.misc_use = (int16_t) ch;
+                        item.identification = 0;
+                        itemDescription(desc, item, true);
+                        item.identification = config::identification::ID_KNOWN2;
+                        itemDescription(desc, item, true);
+                        CHECK(desc[0] != '\0');
+                    }
+                    break;
+                }
+            }
+        }
+        return true;
+    }
+    if (name == "throw-corpus-effects") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.inventory("item:75", 1, 1);  // Long Bow
+        driver.world.inventory("item:80", 10, 1); // Arrows
+        driver.world.inventory("healing_potion", 2, 1);
+        driver.world.inventory("item:268", 2, 1); // Flask of Oil
+        driver.world.monster("giant_white_centipede", py.pos.y, py.pos.x + 2, 200, 500);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Wield bow, brand arrows as Slay Animal, fire at monster, throw potion & oil
+        auto findCat = [](int cat) -> std::string {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == cat)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        driver.keys("w" + findCat(TV_BOW) + " ");
+        (void) driver.step();
+        for (int i = 0; i < py.pack.unique_items; ++i) {
+            if (py.inventory[i].category_id == TV_ARROW) {
+                py.inventory[i].special_name_id = SpecialNameIds::SN_SA;
+                py.inventory[i].to_hit = 50;
+                py.inventory[i].to_damage = 50;
+                break;
+            }
+        }
+        driver.keys("f" + findCat(TV_ARROW) + "6  ");
+        (void) driver.step();
+        driver.keys("f" + findCat(TV_POTION1) + "6  ");
+        (void) driver.step();
+        driver.keys("f" + findCat(TV_FLASK) + "6  ");
+        (void) driver.step();
+        CHECK(py.pack.unique_items <= 4);
+        return true;
+    }
+    if (name == "ui-inventory-all-slots") {
+        driver.world.option("random_monsters", 0);
+        auto itemByCat = [](int cat) -> std::string {
+            for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id)
+                if (game_objects[id].category_id == cat)
+                    return "item:" + std::to_string(id);
+            return "dagger";
+        };
+        driver.world.inventory(itemByCat(TV_RING), 1, 1);
+        driver.world.inventory(itemByCat(TV_RING), 1, 1);
+        driver.world.inventory("dagger", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        // Equip all slots directly after step for full playerItemWearingDescription coverage
+        for (int slot = PlayerEquipment::Wield; slot < PLAYER_INVENTORY_SIZE; ++slot) {
+            if (py.inventory[slot].category_id == TV_NOTHING) {
+                inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[slot]);
+                py.equipment_count++;
+                py.pack.weight += py.inventory[slot].weight;
+            }
+        }
+        auto findCat = [](int cat) -> std::string {
+            for (int i = 0; i < py.pack.unique_items; ++i)
+                if (py.inventory[i].category_id == cat)
+                    return std::string(1, (char) ('a' + i));
+            return "a";
+        };
+        py.inventory[PlayerEquipment::Wield].identification |= config::identification::ID_DAMD;
+        // Try wielding over cursed weapon, then show equipment (e), help (?), flip (/), inventory (i), flip (/)
+        driver.keys("w" + findCat(TV_SWORD) + " ");
+        (void) driver.step();
+        driver.keys("e?/i/\x1b");
+        (void) driver.step();
+        // Wear rings with L, R, invalid 'z', and ESC (confirm replacing existing slot item with 'y')
+        driver.keys("w" + findCat(TV_RING) + "Ly ");
+        (void) driver.step();
+        driver.keys("w" + findCat(TV_RING) + "zRy ");
+        (void) driver.step();
+        driver.keys("w" + findCat(TV_RING) + "\x1b");
+        (void) driver.step();
+        CHECK(py.equipment_count >= 10);
+        return true;
+    }
     if (name == "wand-corpus-effects") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)

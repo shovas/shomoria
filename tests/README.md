@@ -22,7 +22,7 @@ For tiered runs with physical-core parallelism and background priority:
 ```sh
 python3 tests/run_tests.py --mode quick   # unit, builder, invariant, declarative, meta (<60s)
 python3 tests/run_tests.py --mode normal  # full Debug build + all CTest targets
-python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap (+ --coverage optional)
+python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap + Valgrind (+ --coverage optional)
 ```
 
 ## Programmatic scenarios
@@ -142,6 +142,8 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
   `gameplay_items.cpp`, `gameplay_magic.cpp`, `gameplay_combat.cpp`, `gameplay_stores.cpp`,
   plus `gameplay_common.*` and `gameplay_main.cpp`) covering command-driven play,
   spells, combat, monster recall/AI, stores, and save compatibility.
+- `soak/`: deterministic seeded random-play soak tests (`soak.warrior-1500`, `soak.mage-1500`,
+  `soak.priest-1500`, `soak.rogue-1500`) checking `checkGameInvariants()` on every turn.
 - `meta.test-registration`: `check_test_registration.py` verifies 1:1 parity
   between CMake scenario registrations and C++ implementations.
 - `generation/`: seeded production dungeon generation, boundaries, staircase

@@ -376,8 +376,82 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         driver.world.inventory("ration", 2, 1);
         CHECK(driver.step() == DungeonStep::NeedsInput);
         driver.enableInvariantChecks();
-        // Purchase haggle with incremental +10 offer, then sell dagger with counter-offers
-        driver.keys("6pa+10\n+10\n+10\n\x1b" "sa-10\n-10\n1\n\x1b\x1b\x1b");
+        // Purchase haggle with incremental +10 offer across multiple rounds to reach Final Offer
+        driver.keys("6pa1\n+1\n+1\n+1\n+1\n+1\n\x1b" "sa1000\n-1\n-1\n-1\n-1\n\x1b\x1b\x1b");
+        (void) driver.step();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-haggle-large-offer") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 50000;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 30000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 120;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 100000;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // First offer 1000, then +40000 (> int16_t max), then repeat via empty RET, then ESC out
+        driver.keys("6pa1000\n+40000\n\n\x1b\x1b\x1b");
+        (void) driver.step();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-full-branches") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:373", target.y, target.x, 1); // Armory
+        stores[1].unique_items_counter = 1;
+        stores[1].inventory[0].cost = 0;
+        inventoryItemCopyTo(97, stores[1].inventory[0].item);
+        stores[1].inventory[0].item.cost = 200;
+        stores[1].owner_id = 1;
+        store_owners[1].max_cost = 10000;
+        store_owners[1].min_inflate = 100;
+        store_owners[1].max_inflate = 150;
+        store_owners[1].haggles_per = 10;
+        py.misc.au = 5000;
+        driver.world.inventory("item:97", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Try invalid offer "abc\n", zero offer "0\n", "+10\n" on first offer, then valid offer and exit
+        driver.keys("6paabc\n0\n+10\n50\n\x1b\x1b\x1b");
+        (void) driver.step();
+        for (int m = 0; m < 15; ++m)
+            storeMaintenance();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-final-offer-accept") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 1000;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 10000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        store_owners[0].max_insults = 10;
+        py.misc.au = 5000;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Lowball + tiny increments to reach Final Offer, then press RET (\n) to accept Final Offer
+        std::string keys = "6pa500\n";
+        for (int i = 0; i < 8; ++i)
+            keys += "+1\n";
+        keys += "\n\x1b\x1b\x1b";
+        driver.keys(keys);
         (void) driver.step();
         CHECK(py.pos.y == target.y && py.pos.x == target.x);
         return true;

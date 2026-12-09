@@ -131,6 +131,29 @@ def main() -> int:
                 run_step(["cmake", "--build", str(ub_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
                 run_step(["ctest", "--test-dir", str(ub_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
                 executed.append("full: UB-trap CTest")
+
+            if platform.system() == "Linux" and shutil.which("valgrind"):
+                import tempfile
+                with tempfile.TemporaryDirectory(prefix="umoria-vg-") as vg_dir:
+                    vg_path = Path(vg_dir)
+                    res_dir = build_dir / "umoria"
+                    os.symlink(res_dir / "data", vg_path / "data", target_is_directory=True)
+                    os.symlink(res_dir / "LICENSE", vg_path / "LICENSE")
+                    os.symlink(ROOT / "tests/fixtures", vg_path / "fixtures", target_is_directory=True)
+                    shutil.copy2(res_dir / "scores.dat", vg_path / "scores.dat")
+                    for exe, sc in [
+                        (build_dir / "tests/umoria_gameplay_tests", "save-roundtrip"),
+                        (build_dir / "tests/umoria_generation_tests", "seed-42-level-1"),
+                        (build_dir / "tests/umoria_soak_tests", "warrior-1500"),
+                    ]:
+                        vg_cmd = wrap_priority(
+                            ["valgrind", "--quiet", "--error-exitcode=1", "--leak-check=full", str(exe), sc],
+                            args.nice,
+                            args.ionice,
+                        )
+                        print("+", " ".join(vg_cmd), flush=True)
+                        subprocess.run(vg_cmd, cwd=vg_path, check=True)
+                    executed.append("full: Valgrind leak-check (3 suites)")
         finally:
             shutil.rmtree(rel_dir, ignore_errors=True)
             shutil.rmtree(ub_dir, ignore_errors=True)

@@ -794,5 +794,141 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(game.total_winner);
         return true;
     }
+    if (name == "monster-all-attack-effects") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        driver.world.player("gold", 5000);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 2, 1);
+        driver.world.inventory("dagger", 1, 1);
+        driver.world.inventory("healing_potion", 2, 1);
+        py.misc.exp = 1000;
+        py.misc.max_exp = 1000;
+        py.misc.mana = 200;
+        py.misc.current_mana = 200;
+        py.flags.aggravate = true;
+
+        // Spawn diverse attackers around player + breeder with room to multiply
+        const char *kinds[] = {"black_ooze", "barrow_wight", "umber_hulk", "green_naga", "quasit", "giant_yellow_centipede", "green_worm_mass", "vampire"};
+        const int dy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+        const int dx[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+        for (int i = 0; i < 8; ++i)
+            driver.world.monster(kinds[i], py.pos.y + dy[i], py.pos.x + dx[i], 500, 0);
+
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Wield]);
+        py.inventory[PlayerEquipment::Wield].to_hit = 5;
+        py.inventory[PlayerEquipment::Wield].to_damage = 5;
+        inventoryItemCopyTo(97, py.inventory[PlayerEquipment::Body]);
+        py.inventory[PlayerEquipment::Body].to_ac = 5;
+        py.equipment_count += 2;
+        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight + py.inventory[PlayerEquipment::Body].weight;
+
+        driver.enableInvariantChecks();
+        for (int t = 0; t < 20; ++t) {
+            py.flags.paralysis = 0;
+            py.flags.confused = 0;
+            py.flags.blind = 0;
+            py.flags.afraid = 0;
+            driver.keys(" " + std::string(16, ' '));
+            (void) driver.step();
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "monster-door-and-attacks-ext") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 20000);
+        driver.world.player("hp", 20000);
+        // Stuck/locked door between player and orc_warrior
+        driver.world.terrain(py.pos.y - 1, py.pos.x + 2, "wall", 1);
+        driver.world.terrain(py.pos.y + 1, py.pos.x + 2, "wall", 1);
+        driver.world.object("closed_door", py.pos.y, py.pos.x + 2, 1);
+        game.treasure.list[dg.floor[py.pos.y][py.pos.x + 2].treasure_id].misc_use = -5; // stuck door
+        driver.world.monster("orc_warrior", py.pos.y, py.pos.x + 3, 200, 0);
+        // Fire elemental & dragon & killer beetle around player
+        driver.world.monster("fire_elemental", py.pos.y - 1, py.pos.x, 500, 0);
+        driver.world.monster("red_dragon_bat", py.pos.y + 1, py.pos.x, 500, 0);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        for (int t = 0; t < 15; ++t) {
+            py.flags.paralysis = 0;
+            py.flags.confused = 0;
+            py.flags.blind = 0;
+            driver.keys(" " + std::string(16, ' '));
+            (void) driver.step();
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
+    if (name == "monster-attack-type-corpus") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.player("max_hp", 30000);
+        driver.world.player("hp", 30000);
+        driver.world.player("gold", 5000);
+        driver.world.player("food", 5000);
+        driver.world.inventory("ration", 5, 1);
+        driver.world.inventory("dagger", 1, 1);
+        py.misc.exp = 5000;
+        py.misc.max_exp = 5000;
+        py.misc.mana = 200;
+        py.misc.current_mana = 200;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        inventoryItemCopyTo(97, py.inventory[PlayerEquipment::Body]);
+        inventoryItemCopyTo(266, py.inventory[PlayerEquipment::Light]);
+        py.inventory[PlayerEquipment::Light].misc_use = 500;
+        py.equipment_count += 2;
+        py.pack.weight += py.inventory[PlayerEquipment::Body].weight + py.inventory[PlayerEquipment::Light].weight;
+
+        // Place first creature matching each attack type 1..24 in turn and step 3 turns
+        for (int atype = 1; atype <= 24; ++atype) {
+            int found_cid = -1;
+            for (int cid = 0; cid < MON_MAX_CREATURES && found_cid < 0; ++cid) {
+                for (int a = 0; a < MON_MAX_ATTACKS; ++a) {
+                    int atk = creatures_list[cid].damage[a];
+                    if (atk > 0 && monster_attacks[atk].type_id == atype) {
+                        found_cid = cid;
+                        break;
+                    }
+                }
+            }
+            if (found_cid < 0)
+                continue;
+            // Clear existing monsters
+            for (int y = 4; y <= 14; ++y)
+                for (int x = 14; x <= 32; ++x)
+                    if (dg.floor[y][x].creature_id > 1)
+                        dg.floor[y][x].creature_id = 0;
+            next_free_monster_id = config::monsters::MON_MIN_INDEX_ID;
+            int mid = next_free_monster_id++;
+            monsters[mid] = Monster_t{};
+            monsters[mid].creature_id = (uint16_t) found_cid;
+            monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
+            monsters[mid].hp = 500;
+            monsters[mid].speed = 1;
+            dg.floor[py.pos.y][py.pos.x + 1].creature_id = (uint8_t) mid;
+            for (int t = 0; t < 3; ++t) {
+                py.flags.paralysis = 0;
+                py.flags.confused = 0;
+                py.flags.blind = 0;
+                py.flags.afraid = 0;
+                py.misc.current_hp = py.misc.max_hp;
+                driver.keys(" " + std::string(16, ' '));
+                (void) driver.step();
+            }
+        }
+        CHECK(py.misc.current_hp <= py.misc.max_hp);
+        return true;
+    }
     return false;
 }
