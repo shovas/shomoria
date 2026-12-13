@@ -988,6 +988,102 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(game.treasure.list[row[start.x + 6].treasure_id].category_id == TV_VIS_TRAP);
         return true;
     }
+    if (name == "spell-directional-disarm") {
+        using namespace config::dungeon::objects;
+        const Coord_t trap{start.y, start.x + 1};
+        const Coord_t chest{start.y, start.x + 2};
+        const Coord_t secret{start.y, start.x + 3};
+        const Coord_t locked{start.y - 1, start.x};
+        driver.world.terrain(locked.y, locked.x, "floor", 1);
+        driver.world.object("item:" + std::to_string(OBJ_TRAP_LIST + 1), trap.y, trap.x, 1);
+        driver.world.object("item:326", chest.y, chest.x, 1, 0);
+        driver.world.object("item:" + std::to_string(OBJ_SECRET_DOOR), secret.y, secret.x, 1);
+        driver.world.object("closed_door", locked.y, locked.x, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+
+        const auto &trap_tile = dg.floor[trap.y][trap.x];
+        const auto &chest_tile = dg.floor[chest.y][chest.x];
+        const auto &secret_tile = dg.floor[secret.y][secret.x];
+        const auto &locked_tile = dg.floor[locked.y][locked.x];
+        auto &chest_item = game.treasure.list[chest_tile.treasure_id];
+        const auto chest_flags = config::treasure::chests::CH_TRAPPED | config::treasure::chests::CH_LOCKED;
+        chest_item.flags = chest_flags;
+        game.treasure.list[locked_tile.treasure_id].misc_use = 5;
+
+        CHECK(spellDisarmAllInDirection(start, 6));
+        CHECK(trap_tile.treasure_id == 0);
+        CHECK(chest_item.flags == 0 && spellItemIdentified(chest_item));
+        CHECK(chest_item.special_name_id == SpecialNameIds::SN_UNLOCKED);
+        CHECK(secret_tile.field_mark);
+        CHECK(game.treasure.list[secret_tile.treasure_id].category_id == TV_CLOSED_DOOR);
+        CHECK(!spellDisarmAllInDirection(start, 8));
+        CHECK(locked_tile.treasure_id != 0);
+        CHECK(game.treasure.list[locked_tile.treasure_id].misc_use == 0);
+
+        chest_item.flags = chest_flags;
+        CHECK(spellDestroyDoorsTrapsInDirection(start, 6));
+        CHECK(chest_tile.treasure_id != 0 && chest_item.flags == 0);
+        CHECK(secret_tile.treasure_id == 0 && secret_tile.feature_id <= MAX_OPEN_SPACE);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-build-wall-monsters") {
+        const Coord_t immobile{start.y, start.x + 2};
+        const Coord_t mobile{start.y - 1, start.x};
+        const Coord_t phasing{start.y + 1, start.x};
+        driver.world.terrain(mobile.y, mobile.x, "floor", 1);
+        driver.world.terrain(phasing.y, phasing.x, "floor", 1);
+        driver.world.object("ration", start.y, start.x + 1, 1);
+        driver.world.monster("green_mold", immobile.y, immobile.x, 200, 0);
+        driver.world.monster("giant_white_centipede", mobile.y, mobile.x, 200, 0);
+        driver.world.monster("earth_spirit", phasing.y, phasing.x, 200, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const auto &immobile_tile = dg.floor[immobile.y][immobile.x];
+        const auto &mobile_tile = dg.floor[mobile.y][mobile.x];
+        const auto &phasing_tile = dg.floor[phasing.y][phasing.x];
+
+        CHECK(spellBuildWall(start, 6));
+        CHECK(dg.floor[start.y][start.x + 1].treasure_id == 0);
+        CHECK(immobile_tile.creature_id == 0 && immobile_tile.feature_id == TILE_MAGMA_WALL);
+
+        CHECK(spellBuildWall(start, 8));
+        CHECK(mobile_tile.creature_id > 1 && mobile_tile.feature_id == TILE_MAGMA_WALL);
+        CHECK(monsters[mobile_tile.creature_id].hp < 200);
+
+        CHECK(spellBuildWall(start, 2));
+        CHECK(phasing_tile.creature_id > 1 && phasing_tile.feature_id == TILE_MAGMA_WALL);
+        CHECK(monsters[phasing_tile.creature_id].hp > 200);
+        return true;
+    }
+    if (name == "spell-earthquake-embedded-target" || name == "spell-earthquake-phasing-target" ||
+        name == "spell-earthquake-mobile-target") {
+        const bool phasing = name == "spell-earthquake-phasing-target";
+        const bool mobile = name == "spell-earthquake-mobile-target";
+        // The first interior square earthquake considers from the corridor fixture.
+        const Coord_t target{1, start.x - 8};
+        driver.world.terrain(target.y, target.x, "floor", 1);
+        driver.world.object("ration", target.y, target.x, 1);
+        driver.world.monster(phasing ? "earth_spirit" : mobile ? "giant_white_centipede" : "green_mold",
+                             target.y, target.x, 200, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const auto &tile = dg.floor[target.y][target.x];
+
+        // Seed 7 yields an earthquake hit on that first interior square.
+        setRandomSeed(7);
+        spellEarthquake();
+        CHECK(tile.feature_id >= MIN_CAVE_WALL && tile.treasure_id == 0);
+        if (phasing) {
+            CHECK(tile.creature_id > 1 && monsters[tile.creature_id].hp > 200);
+        } else if (mobile) {
+            CHECK(tile.creature_id > 1 && monsters[tile.creature_id].hp < 200);
+        } else {
+            CHECK(tile.creature_id == 0);
+        }
+        return true;
+    }
     if (name == "spells-recharge-and-area") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)

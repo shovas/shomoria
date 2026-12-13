@@ -156,6 +156,13 @@ add_headless_test(gameplay.spell-menu-confirmation umoria_gameplay_tests spell-m
 add_headless_test(gameplay.spell-detection-hidden-tiles umoria_gameplay_tests spell-detection-hidden-tiles)
 set_tests_properties(gameplay.spell-menu-confirmation gameplay.spell-detection-hidden-tiles PROPERTIES LABELS "headless;gameplay")
 set_tests_properties(gameplay.spell-recharge-boundaries gameplay.spell-area-monster-effects gameplay.spell-wall-to-mud-targets gameplay.spell-room-light-cycle gameplay.spell-turn-visible-undead PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.spell-directional-disarm umoria_gameplay_tests spell-directional-disarm)
+add_headless_test(gameplay.spell-build-wall-monsters umoria_gameplay_tests spell-build-wall-monsters)
+add_headless_test(gameplay.spell-earthquake-embedded-target umoria_gameplay_tests spell-earthquake-embedded-target)
+add_headless_test(gameplay.spell-earthquake-phasing-target umoria_gameplay_tests spell-earthquake-phasing-target)
+add_headless_test(gameplay.spell-earthquake-mobile-target umoria_gameplay_tests spell-earthquake-mobile-target)
+set_tests_properties(gameplay.spell-directional-disarm gameplay.spell-build-wall-monsters gameplay.spell-earthquake-embedded-target
+    gameplay.spell-earthquake-phasing-target gameplay.spell-earthquake-mobile-target PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
 add_headless_test(gameplay.ui-inventory-full-pack umoria_gameplay_tests ui-inventory-full-pack)
 add_headless_test(gameplay.item-description-chests-and-charges umoria_gameplay_tests item-description-chests-and-charges)
