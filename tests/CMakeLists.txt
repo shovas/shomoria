@@ -174,6 +174,8 @@ add_headless_test(gameplay.wand-mud-and-disarm umoria_gameplay_tests wand-mud-an
 add_headless_test(gameplay.store-final-offer-accept umoria_gameplay_tests store-final-offer-accept)
 add_headless_test(gameplay.store-sell-caps umoria_gameplay_tests store-sell-caps)
 add_headless_test(gameplay.store-all-shops-sell umoria_gameplay_tests store-all-shops-sell)
+add_headless_test(gameplay.ui-inventory-select-across-menus umoria_gameplay_tests ui-inventory-select-across-menus)
+set_tests_properties(gameplay.ui-inventory-select-across-menus PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-flip-empty umoria_gameplay_tests ui-inventory-flip-empty)
 add_headless_test(gameplay.throw-crossbows umoria_gameplay_tests throw-crossbows)
 add_headless_test(gameplay.book-extra-spells umoria_gameplay_tests book-extra-spells)

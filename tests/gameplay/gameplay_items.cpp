@@ -2184,6 +2184,31 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(py.misc.current_hp <= py.misc.max_hp);
         return true;
     }
+    if (name == "ui-inventory-select-across-menus") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.inventory("healing_potion", 1, 1);
+        driver.finalizeFixture();
+
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), wielded);
+        wielded.items_count = 1;
+        py.equipment_count = 1;
+        py.pack.weight += wielded.weight;
+
+        int selected = -1;
+        driver.keys("*//a");
+        CHECK(inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE, CNIL, CNIL));
+        CHECK(selected == 0);
+        CHECK(!driver.terminal.inputReady());
+
+        CHECK(!spellItemIdentified(wielded));
+        driver.keys("*/a");
+        CHECK(spellIdentifyItem());
+        CHECK(spellItemIdentified(wielded));
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "ui-inventory-flip-empty") {
         driver.world.option("random_monsters", 0);
         CHECK(driver.step() == DungeonStep::NeedsInput);
