@@ -52,11 +52,15 @@ static void test(const std::string &name) {
         CHECK(stringToNumber("2147483647", value) && value == INT_MAX);
         CHECK(stringToNumber("-2147483648", value) && value == INT_MIN);
         CHECK(stringToNumber("0", value) && value == 0);
+        CHECK(!stringToNumber("2147483648", value));
+        CHECK(!stringToNumber("-2147483649", value));
+        CHECK(!stringToNumber("4294967297", value));
         CHECK(!stringToNumber("999999999999999999999999999999", value));
         CHECK(!stringToNumber("-999999999999999999999999999999", value));
         CHECK(!stringToNumber("", value));
         for (auto text : {"12x", "1.5", "--2"})
             CHECK(!stringToNumber(text, value));
+        CHECK(value == 0);
     } else if (name == "strings") {
         vtype_t text = "damage: VALUE hp";
         insertNumberIntoString(text, "VALUE", 12, true);

@@ -123,8 +123,7 @@ bool stringToNumber(const char *str, int &number) {
     char *endptr = nullptr;
     long num = strtol(str, &endptr, 10);
 
-    if (errno == ERANGE) {
-        // strtol reports both overflow and underflow with ERANGE.
+    if (errno == ERANGE || num < INT_MIN || num > INT_MAX) {
         return false;
     }
 

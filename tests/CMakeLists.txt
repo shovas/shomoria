@@ -361,6 +361,11 @@ if (UNIX AND UMORIA_PTY_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --exit-code 255 --expect "Game seed must be a decimal number" -- "$<TARGET_FILE:umoria>" -s 0)
+    add_test(NAME cli.seed-overflow COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --exit-code 255 --expect "Game seed must be a decimal number"
+        -- "$<TARGET_FILE:umoria>" -s 4294967297)
     add_test(NAME cli.score-open-failure COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -369,5 +374,5 @@ if (UNIX AND UMORIA_PTY_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --empty-score-file -- "$<TARGET_FILE:umoria>" -d)
-    set_tests_properties(cli.version cli.help cli.options cli.seed-negative-number cli.invalid-seed cli.seed-out-of-range cli.score-open-failure cli.scores PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
+    set_tests_properties(cli.version cli.help cli.options cli.seed-negative-number cli.invalid-seed cli.seed-out-of-range cli.seed-overflow cli.score-open-failure cli.scores PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
 endif ()
