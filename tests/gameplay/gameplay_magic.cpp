@@ -1084,6 +1084,68 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         }
         return true;
     }
+    if (name == "spell-starlite-targets") {
+        const Coord_t survivor{start.y, start.x + 2};
+        const Coord_t doomed{start.y, start.x + 3};
+        const Coord_t room_neighbor{start.y + 1, start.x + 2};
+        driver.world.terrain(survivor.y, survivor.x, "light_floor", 0);
+        driver.world.terrain(doomed.y, doomed.x, "floor", 0);
+        driver.world.terrain(room_neighbor.y, room_neighbor.x, "dark_floor", 0);
+        driver.world.monster("huge_brown_bat", survivor.y, survivor.x, 100, 0);
+        driver.world.monster("giant_brown_bat", doomed.y, doomed.x, 1, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &survivor_tile = dg.floor[survivor.y][survivor.x];
+        auto &neighbor_tile = dg.floor[room_neighbor.y][room_neighbor.x];
+        survivor_tile.perma_lit_room = neighbor_tile.perma_lit_room = true;
+
+        spellStarlite(start);
+
+        CHECK(survivor_tile.creature_id > 1);
+        const auto &bat = monsters[survivor_tile.creature_id];
+        CHECK(bat.lit && bat.hp < 100);
+        CHECK((creature_recall[bat.creature_id].defenses & config::monsters::defense::CD_LIGHT) != 0);
+        CHECK(dg.floor[doomed.y][doomed.x].creature_id == 0);
+        CHECK(neighbor_tile.permanent_light && neighbor_tile.feature_id == TILE_LIGHT_FLOOR);
+        CHECK(messageContains(driver, "shrivels away in the light"));
+        return true;
+    }
+    if (name == "spell-fireball-vulnerability" || name == "spell-fireball-resistance-and-loot") {
+        const bool multiple = name == "spell-fireball-resistance-and-loot";
+        const Coord_t center{start.y, start.x + 3};
+        driver.world.monster("kobold", center.y, center.x, multiple ? 100 : 1, 0);
+        if (multiple) {
+            driver.world.object("item:185", start.y, start.x + 2, 1);
+            driver.world.monster("ancient_red_dragon", start.y, start.x + 4, 100, 0);
+            driver.world.monster("giant_white_centipede", start.y, start.x + 5, 1, 0);
+            driver.world.terrain(start.y + 1, start.x + 3, "floor", 1);
+            driver.world.monster("giant_white_centipede", start.y + 1, start.x + 3, 1, 0);
+        }
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+
+        spellFireBall(start, 6, 32, MagicSpellFlags::Fire, "fireball");
+
+        const auto &center_tile = dg.floor[center.y][center.x];
+        if (multiple) {
+            CHECK(center_tile.creature_id > 1 && monsters[center_tile.creature_id].hp == 36);
+            const int dragon = dg.floor[start.y][start.x + 4].creature_id;
+            CHECK(dragon > 1 && monsters[dragon].hp == 96);
+            CHECK((creature_recall[monsters[dragon].creature_id].spells & config::monsters::spells::CS_BR_FIRE) != 0);
+            CHECK(dg.floor[start.y][start.x + 2].treasure_id == 0);
+            CHECK(dg.floor[start.y][start.x + 5].creature_id == 0);
+            CHECK(dg.floor[start.y + 1][start.x + 3].creature_id == 0);
+            CHECK(messageContains(driver, "several screams of agony"));
+        } else {
+            CHECK(center_tile.creature_id == 0);
+            CHECK(messageContains(driver, "envelops a creature"));
+            CHECK(messageContains(driver, "There is a scream of agony"));
+        }
+        const int kobold = WorldBuilder::creatureId("kobold");
+        CHECK((creature_recall[kobold].defenses & config::monsters::defense::CD_FIRE) != 0);
+        checkGameInvariants();
+        return true;
+    }
     if (name == "spells-recharge-and-area") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)

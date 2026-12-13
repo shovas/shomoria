@@ -170,6 +170,11 @@ add_headless_test(gameplay.spell-earthquake-phasing-target umoria_gameplay_tests
 add_headless_test(gameplay.spell-earthquake-mobile-target umoria_gameplay_tests spell-earthquake-mobile-target)
 set_tests_properties(gameplay.spell-directional-disarm gameplay.spell-build-wall-monsters gameplay.spell-earthquake-embedded-target
     gameplay.spell-earthquake-phasing-target gameplay.spell-earthquake-mobile-target PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.spell-starlite-targets umoria_gameplay_tests spell-starlite-targets)
+add_headless_test(gameplay.spell-fireball-vulnerability umoria_gameplay_tests spell-fireball-vulnerability)
+add_headless_test(gameplay.spell-fireball-resistance-and-loot umoria_gameplay_tests spell-fireball-resistance-and-loot)
+set_tests_properties(gameplay.spell-starlite-targets gameplay.spell-fireball-vulnerability gameplay.spell-fireball-resistance-and-loot
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
 add_headless_test(gameplay.ui-inventory-full-pack umoria_gameplay_tests ui-inventory-full-pack)
 add_headless_test(gameplay.item-description-chests-and-charges umoria_gameplay_tests item-description-chests-and-charges)
