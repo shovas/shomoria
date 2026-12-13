@@ -255,6 +255,14 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         initial_hp = py.misc.current_hp;
         castMonsterSpell(monster_id, config::monsters::spells::CS_SER_WND);
         CHECK(py.misc.current_hp == initial_hp);
+        for (uint32_t spell : {config::monsters::spells::CS_LGHT_WND, config::monsters::spells::CS_HOLD_PER,
+                               config::monsters::spells::CS_CONFUSE, config::monsters::spells::CS_FEAR,
+                               config::monsters::spells::CS_SLOW_PER}) {
+            castMonsterSpell(monster_id, spell);
+            CHECK(py.misc.current_hp == initial_hp);
+            CHECK(py.flags.paralysis == 0 && py.flags.confused == 0 && py.flags.afraid == 0 && py.flags.slow == 0);
+        }
+        CHECK(messageContains(driver, "You resist the effects of the spell."));
         py.misc.saving_throw = -100;
         castMonsterSpell(monster_id, config::monsters::spells::CS_SER_WND);
         CHECK(py.misc.current_hp < initial_hp);
@@ -294,15 +302,17 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         return true;
     }
     if (name == "monster-spell-mana-drain") {
-        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        int monster_id = addCombatant(driver, "ancient_red_dragon", 1000, 0);
         driver.enableInvariantChecks();
         CHECK(driver.step() == DungeonStep::NeedsInput);
         driver.keys(std::string(64, ' '));
         py.misc.current_mana = 1;
+        py.misc.current_mana_fraction = 123;
         int initial_hp = monsters[monster_id].hp;
         castMonsterSpell(monster_id, config::monsters::spells::CS_DRAIN_MANA);
         CHECK(py.misc.current_mana == 0);
-        CHECK(monsters[monster_id].hp > initial_hp);
+        CHECK(py.misc.current_mana_fraction == 0);
+        CHECK(monsters[monster_id].hp == initial_hp + 6);
         initial_hp = monsters[monster_id].hp;
         castMonsterSpell(monster_id, config::monsters::spells::CS_DRAIN_MANA);
         CHECK(monsters[monster_id].hp == initial_hp);
