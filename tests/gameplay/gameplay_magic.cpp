@@ -1388,8 +1388,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
     if (name == "book-extra-spells" || name == "priest-all-books") {
         const bool priest = name == "priest-all-books";
         const int first_book = priest ? 322 : 318;
-        const int spell_ids[] = {1, 11, priest ? 18 : 16, 27};
-        const char spell_keys[] = {'b', priest ? 'd' : 'e', priest ? 'c' : 'a', priest ? 'c' : 'd'};
+        const int spell_ids[] = {priest ? 1 : 4, 11, priest ? 18 : 16, 27};
+        const char spell_keys[] = {priest ? 'b' : 'e', priest ? 'd' : 'e', priest ? 'c' : 'a', priest ? 'c' : 'd'};
 
         driver.world.option("random_monsters", 0);
         driver.world.player("level", 40);
@@ -1412,12 +1412,36 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
             // Seed 70 gives a successful first roll even at the failure cap.
             setRandomSeed(70);
 
+            const auto &tile = dg.floor[py.pos.y][py.pos.x];
+            py.misc.max_hp = 500;
+            py.misc.current_hp = 1;
+            if (!priest && book == 1)
+                py.flags.poisoned = 5;
+            if (!priest && book == 2)
+                CHECK(tile.treasure_id == 0);
+
             const int mana_before = py.misc.current_mana;
             const uint32_t worked = py.flags.spells_worked;
             CHECK(driver.stepTurn({priest ? 'p' : 'm', static_cast<char>('a' + slot), spell_keys[book]}) ==
                   DungeonStep::TurnCompleted);
             CHECK(py.flags.spells_worked == (worked | (1u << spell)));
             CHECK(py.misc.current_mana == mana_before - magic_spells[py.misc.class_id - 1][spell].mana_required);
+
+            if (book == 0 || (priest && book == 2)) {
+                CHECK(py.misc.current_hp > 1);
+            } else if (book == 1) {
+                if (priest)
+                    CHECK(py.flags.blessed >= 25 && py.flags.blessed <= 48);
+                else
+                    CHECK(py.flags.poisoned == 1);
+            } else if (book == 2) {
+                CHECK(tile.treasure_id != 0);
+                CHECK(game.treasure.list[tile.treasure_id].id == config::dungeon::objects::OBJ_MUSH);
+            } else if (priest) {
+                CHECK(py.misc.current_hp == 201);
+            } else {
+                CHECK(py.flags.fast > py.misc.level);
+            }
         }
         return true;
     }
