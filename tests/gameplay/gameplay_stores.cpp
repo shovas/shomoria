@@ -48,6 +48,203 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "store-haggle-cycles") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1); // General store
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 100;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 10000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 5000;
+        driver.world.inventory("ration", 2, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Multi-round purchase haggle then cancel; sell ration with counter-offers
+        driver.keys("6pa10\n20\n30\n\x1b" "sa\n100\n50\n1\n\x1b\x1b\x1b");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-auto-haggle-and-offers") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 100;
+        stores[0].good_purchases = 20;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 10000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 5000;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Enter store, purchase with auto-haggle ('y') or escape
+        driver.keys("6pay\x1b\x1b\x1b");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-maintenance-and-bargain") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 200;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 10000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 5000;
+        driver.world.inventory("dagger", 1, 1);
+        py.inventory[0].cost = 0; // worthless item
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Enter store, try selling worthless item, exit, run store maintenance
+        driver.keys("6sa \x1b\x1b");
+        (void) driver.step();
+        for (int m = 0; m < 5; ++m)
+            storeMaintenance();
+        CHECK(stores[0].unique_items_counter >= 1);
+        return true;
+    }
+    if (name == "store-haggle-complete") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 100;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 10000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 5000;
+        driver.world.inventory("dagger", 1, 1);
+        driver.world.inventory("ration", 2, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Purchase haggle with incremental +10 offer across multiple rounds to reach Final Offer
+        driver.keys("6pa1\n+1\n+1\n+1\n+1\n+1\n\x1b" "sa1000\n-1\n-1\n-1\n-1\n\x1b\x1b\x1b");
+        (void) driver.step();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-haggle-large-offer") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1);
+        stores[0].unique_items_counter = 1;
+        stores[0].inventory[0].cost = 0;
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
+        stores[0].inventory[0].item.cost = 50000;
+        stores[0].owner_id = 0;
+        store_owners[0].max_cost = 30000;
+        store_owners[0].min_inflate = 100;
+        store_owners[0].max_inflate = 120;
+        store_owners[0].haggles_per = 10;
+        py.misc.au = 100000;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // First offer 1000, then +40000 (> int16_t max), then repeat via empty RET, then ESC out
+        driver.keys("6pa1000\n+40000\n\n\x1b\x1b\x1b");
+        (void) driver.step();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-full-branches") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:373", target.y, target.x, 1); // Armory
+        stores[1].unique_items_counter = 1;
+        stores[1].inventory[0].cost = 0;
+        inventoryItemCopyTo(97, stores[1].inventory[0].item);
+        stores[1].inventory[0].item.cost = 200;
+        stores[1].owner_id = 1;
+        store_owners[1].max_cost = 10000;
+        store_owners[1].min_inflate = 100;
+        store_owners[1].max_inflate = 150;
+        store_owners[1].haggles_per = 10;
+        py.misc.au = 5000;
+        driver.world.inventory("item:97", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Try invalid offer "abc\n", zero offer "0\n", "+10\n" on first offer, then valid offer and exit
+        driver.keys("6paabc\n0\n+10\n50\n\x1b\x1b\x1b");
+        (void) driver.step();
+        for (int m = 0; m < 15; ++m)
+            storeMaintenance();
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        return true;
+    }
+    if (name == "store-final-offer-accept") {
+        driver.world.player("gold", 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.good_purchases = SHRT_MAX;
+        store.unique_items_counter = 1;
+        auto &stock = store.inventory[0];
+        inventoryItemCopyTo(WorldBuilder::itemId("ration"), stock.item);
+        stock.cost = 0;
+        const int item_id = stock.item.id;
+        int32_t min_price = 0, max_price = 0;
+        CHECK(storeItemSellPrice(store, min_price, max_price, stock.item) > 0);
+        const int expected_price = std::max(1, min_price * playerStatAdjustmentCharisma() / 100);
+
+        driver.keys(std::string("pa\n") + ESCAPE);
+        storeEnter(0);
+
+        CHECK(messageContains(driver, "After a long bargaining session"));
+        CHECK(py.misc.au == 500 - expected_price);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == item_id);
+        CHECK(store.unique_items_counter == 0 && store.good_purchases == SHRT_MAX);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-all-shops-sell") {
+        driver.world.player("gold", 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int items[] = {WorldBuilder::itemId("ration"), 103, WorldBuilder::itemId("dagger"), 185, 185, 185};
+        for (int shop = 0; shop < MAX_STORES; ++shop) {
+            auto &store = stores[shop];
+            store.owner_id = 0;
+            store.unique_items_counter = 0;
+            store_owners[0].max_cost = 1000;
+            Inventory_t item{};
+            inventoryItemCopyTo(items[shop], item);
+            item.cost = 50000;
+            itemIdentifyAsStoreBought(item);
+            CHECK(inventoryCarryItem(item) == 0);
+
+            driver.keys(std::string("sa1000\n") + ESCAPE);
+            storeEnter(shop);
+
+            CHECK(py.misc.au == 500 + (shop + 1) * 1000);
+            CHECK(py.pack.unique_items == 0 && store.unique_items_counter == 1);
+            CHECK(store.inventory[0].item.id == items[shop]);
+            CHECK(!driver.terminal.inputReady());
+            checkGameInvariants();
+        }
+        return true;
+    }
     if (name.rfind("store-", 0) == 0) {
         int32_t sell_insult_offer = 0;
         int32_t purchase_insult_offer = 0;
@@ -311,240 +508,6 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
             CHECK(py.equipment_count == 1);
             CHECK(py.stats.used[PlayerAttr::A_CHR] > 10);
         }
-        return true;
-    }
-    if (name == "store-haggle-cycles") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1); // General store
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 100;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 10000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 150;
-        store_owners[0].haggles_per = 10;
-        py.misc.au = 5000;
-        driver.world.inventory("ration", 2, 1);
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Multi-round purchase haggle then cancel; sell ration with counter-offers
-        driver.keys("6pa10\n20\n30\n\x1b" "sa\n100\n50\n1\n\x1b\x1b\x1b");
-        CHECK(driver.step() == DungeonStep::TurnCompleted);
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-auto-haggle-and-offers") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1);
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 100;
-        stores[0].good_purchases = 20;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 10000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 150;
-        store_owners[0].haggles_per = 10;
-        py.misc.au = 5000;
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Enter store, purchase with auto-haggle ('y') or escape
-        driver.keys("6pay\x1b\x1b\x1b");
-        CHECK(driver.step() == DungeonStep::TurnCompleted);
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-maintenance-and-bargain") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1);
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 200;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 10000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 150;
-        store_owners[0].haggles_per = 10;
-        py.misc.au = 5000;
-        driver.world.inventory("dagger", 1, 1);
-        py.inventory[0].cost = 0; // worthless item
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Enter store, try selling worthless item, exit, run store maintenance
-        driver.keys("6sa \x1b\x1b");
-        (void) driver.step();
-        for (int m = 0; m < 5; ++m)
-            storeMaintenance();
-        CHECK(stores[0].unique_items_counter >= 1);
-        return true;
-    }
-    if (name == "store-haggle-complete") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1);
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 100;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 10000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 150;
-        store_owners[0].haggles_per = 10;
-        py.misc.au = 5000;
-        driver.world.inventory("dagger", 1, 1);
-        driver.world.inventory("ration", 2, 1);
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Purchase haggle with incremental +10 offer across multiple rounds to reach Final Offer
-        driver.keys("6pa1\n+1\n+1\n+1\n+1\n+1\n\x1b" "sa1000\n-1\n-1\n-1\n-1\n\x1b\x1b\x1b");
-        (void) driver.step();
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-haggle-large-offer") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1);
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 50000;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 30000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 120;
-        store_owners[0].haggles_per = 10;
-        py.misc.au = 100000;
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // First offer 1000, then +40000 (> int16_t max), then repeat via empty RET, then ESC out
-        driver.keys("6pa1000\n+40000\n\n\x1b\x1b\x1b");
-        (void) driver.step();
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-full-branches") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:373", target.y, target.x, 1); // Armory
-        stores[1].unique_items_counter = 1;
-        stores[1].inventory[0].cost = 0;
-        inventoryItemCopyTo(97, stores[1].inventory[0].item);
-        stores[1].inventory[0].item.cost = 200;
-        stores[1].owner_id = 1;
-        store_owners[1].max_cost = 10000;
-        store_owners[1].min_inflate = 100;
-        store_owners[1].max_inflate = 150;
-        store_owners[1].haggles_per = 10;
-        py.misc.au = 5000;
-        driver.world.inventory("item:97", 1, 1);
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Try invalid offer "abc\n", zero offer "0\n", "+10\n" on first offer, then valid offer and exit
-        driver.keys("6paabc\n0\n+10\n50\n\x1b\x1b\x1b");
-        (void) driver.step();
-        for (int m = 0; m < 15; ++m)
-            storeMaintenance();
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-final-offer-accept") {
-        driver.world.option("random_monsters", 0);
-        Coord_t target{start.y, start.x + 1};
-        driver.world.object("item:372", target.y, target.x, 1);
-        stores[0].unique_items_counter = 1;
-        stores[0].inventory[0].cost = 0;
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), stores[0].inventory[0].item);
-        stores[0].inventory[0].item.cost = 1000;
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 10000;
-        store_owners[0].min_inflate = 100;
-        store_owners[0].max_inflate = 150;
-        store_owners[0].haggles_per = 10;
-        store_owners[0].max_insults = 10;
-        py.misc.au = 5000;
-        driver.world.inventory("dagger", 1, 1);
-        py.inventory[0].cost = 1000;
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        driver.enableInvariantChecks();
-        // Lowball + tiny increments to reach Final Offer, then press RET (\n) to accept Final Offer, then sell with counter-offers
-        std::string keys = "6pa950\n";
-        for (int i = 0; i < 10; ++i)
-            keys += "+5\n";
-        keys += "\nsa1050\n";
-        for (int i = 0; i < 10; ++i)
-            keys += "-5\n";
-        keys += "\n";
-        driver.keys(keys);
-        (void) driver.step();
-        // Inside store: exercise max_gold cap on sell, then no-need-to-bargain
-        py.misc.au = 50000;
-        store_owners[0].max_cost = 1000;
-        Inventory_t gem{};
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), gem);
-        gem.cost = 5000;
-        gem.items_count = 1;
-        (void) inventoryCarryItem(gem);
-        Inventory_t cheap{};
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), cheap);
-        cheap.cost = 200;
-        cheap.items_count = 1;
-        (void) inventoryCarryItem(cheap);
-        driver.keys("say\x1b");
-        (void) driver.step();
-        stores[0].good_purchases = 200;
-        store_owners[0].max_cost = 10000;
-        driver.keys("say\x1b");
-        (void) driver.step();
-        // Purchase with good_purchases = 200 -> storeNoNeedToBargain on purchase, then fill store to evict oldest
-        stores[0].unique_items_counter = 24;
-        for (int i = 0; i < 24; ++i) {
-            stores[0].inventory[i].cost = 500 + i;
-            inventoryItemCopyTo(WorldBuilder::itemId("ration"), stores[0].inventory[i].item);
-            stores[0].inventory[i].item.sub_category_id = (uint8_t) i;
-        }
-        driver.keys("pay \x1b\x1b");
-        (void) driver.step();
-        // Also test insufficient gold on purchase ("You do not have enough gold.")
-        py.misc.au = 1;
-        stores[0].inventory[0].cost = 5000;
-        driver.keys("6pa ");
-        (void) driver.step();
-        driver.keys("\x1b\x1b");
-        (void) driver.step();
-        CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-all-shops-sell") {
-        driver.world.option("random_monsters", 0);
-        // Place stores 1..5 (Armory..Magic Shop) east of start and carry one matching item per store
-        for (int s = 1; s <= 5; ++s) {
-            driver.world.object("item:" + std::to_string(372 + s), start.y, start.x + s, 1);
-        }
-        driver.world.inventory("soft_leather_armour", 1, 1); // Armory
-        driver.world.inventory("dagger", 1, 1);              // Weaponsmith
-        driver.world.inventory("mace", 1, 1);                // Temple
-        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
-            if (game_objects[id].category_id == TV_SCROLL1) {
-                driver.world.inventory("item:" + std::to_string(id), 1, 1); // Alchemist & Magic Shop
-                break;
-            }
-        }
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        for (int s = 1; s <= 5; ++s) {
-            // Walk east onto store s, press 's' (evaluates store_buy[s] across all items), then ESC out
-            driver.keys("6s\x1b\x1b");
-            (void) driver.step();
-        }
-        CHECK(!game.character_is_dead);
         return true;
     }
     return false;
