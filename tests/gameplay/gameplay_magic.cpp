@@ -934,6 +934,60 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(messageContains(driver, "runs frantically"));
         return true;
     }
+    if (name == "spell-menu-confirmation") {
+        driver.world.inventory("item:318", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.class_id = 1;
+        py.misc.level = 10;
+        py.misc.current_mana = 20;
+        py.flags.spells_learnt = 1;
+        config::options::error_beep_sound = true;
+        const int bells_before = driver.terminal.bells;
+
+        driver.keys(std::string("Zz1An") + ESCAPE);
+        int spell = -1, chance = -1;
+        CHECK(castSpellGetId("Choose a spell", 0, spell, chance) == 0);
+        CHECK(messageContains(driver, "You don't know that spell."));
+        CHECK(driver.terminal.bells > bells_before);
+        CHECK(!driver.terminal.inputReady());
+        CHECK(py.misc.current_mana == 20 && py.flags.spells_worked == 0);
+
+        driver.keys("Ay");
+        CHECK(castSpellGetId("Choose a spell", 0, spell, chance) == 1);
+        CHECK(spell == 0 && chance == spellChanceOfSuccess(0));
+        CHECK(!driver.terminal.inputReady());
+        return true;
+    }
+    if (name == "spell-detection-hidden-tiles") {
+        using namespace config::dungeon::objects;
+        for (int x = start.x + 2; x <= start.x + 6; ++x)
+            driver.world.terrain(start.y, x, "corridor", 0);
+        driver.world.object("item:" + std::to_string(OBJ_GOLD_LIST), start.y, start.x + 2, 1);
+        driver.world.object("dagger", start.y, start.x + 3, 1);
+        driver.world.object("up_stair", start.y, start.x + 4, 1);
+        driver.world.object("item:326", start.y, start.x + 5, 1, 0);
+        driver.world.object("item:" + std::to_string(OBJ_TRAP_LIST + 1), start.y, start.x + 6, 1);
+        driver.finalizeFixture();
+        auto *row = dg.floor[start.y];
+        for (int x = start.x + 2; x <= start.x + 6; ++x) {
+            row[x].field_mark = false;
+            row[x].temporary_light = false;
+            row[x].permanent_light = false;
+        }
+        CHECK(spellDetectTreasureWithinVicinity());
+        CHECK(row[start.x + 2].field_mark && !row[start.x + 3].field_mark);
+        CHECK(spellDetectObjectsWithinVicinity());
+        CHECK(row[start.x + 3].field_mark && !row[start.x + 4].field_mark);
+        CHECK(spellDetectSecretDoorssWithinVicinity());
+        CHECK(row[start.x + 4].field_mark);
+        auto &chest = game.treasure.list[row[start.x + 5].treasure_id];
+        CHECK(!spellItemIdentified(chest));
+        CHECK(spellDetectTrapsWithinVicinity());
+        CHECK(spellItemIdentified(chest));
+        CHECK(game.treasure.list[row[start.x + 6].treasure_id].category_id == TV_VIS_TRAP);
+        return true;
+    }
     if (name == "spells-recharge-and-area") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)
