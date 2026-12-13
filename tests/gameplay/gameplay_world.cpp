@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gameplay_common.h"
+#include <sstream>
 
 bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start) {
     (void) driver;
@@ -2527,7 +2528,24 @@ void checkLifecycleSave(const char *path, bool resumed) {
     CHECK(std::string(py.misc.name) == "Upstream Hero");
     CHECK(py.misc.race_id == 0 && py.misc.class_id == 0 && py.misc.level == 1);
     CHECK(py.misc.current_hp == 20 && py.misc.au == 242 && py.pack.unique_items == 5);
-    CHECK(dg.game_turn == (resumed ? 4 : 2) && dg.current_level == 0);
-    int expected_x = resumed ? 62 : 63;
-    CHECK(py.pos.y == 20 && py.pos.x == expected_x && dg.floor[20][expected_x].creature_id == 1);
+    const int expected_ids[] = {344, 103, 123, 30, 365};
+    const int expected_counts[] = {5, 1, 1, 1, 5};
+    for (int slot = 0; slot < py.pack.unique_items; ++slot) {
+        const auto &item = py.inventory[slot];
+        CHECK(item.id == expected_ids[slot] && item.items_count == expected_counts[slot]);
+    }
+    CHECK(py.equipment_count == 0);
+    for (int slot = PlayerEquipment::Wield; slot < PLAYER_INVENTORY_SIZE; ++slot)
+        CHECK(py.inventory[slot].category_id == TV_NOTHING);
+
+    const int expected_turn = resumed ? 4 : 2;
+    const int expected_x = resumed ? 62 : 63;
+    if (dg.game_turn != expected_turn || dg.current_level != 0 || py.pos.y != 20 || py.pos.x != expected_x) {
+        std::ostringstream error;
+        error << "Expected turn " << expected_turn << ", depth 0, position (20," << expected_x
+              << "). Observed turn " << dg.game_turn << ", depth " << dg.current_level
+              << ", position (" << py.pos.y << ',' << py.pos.x << ").";
+        throw std::runtime_error(error.str());
+    }
+    CHECK(dg.floor[20][expected_x].creature_id == 1);
 }
