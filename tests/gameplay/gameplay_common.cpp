@@ -165,7 +165,7 @@ uint32_t seedForRandomOne(int bound, bool choose_one) {
 }
 
 std::string wizardObjectInput(char confirmation) {
-    return std::string(" 10\nx\n1\n10\n1\n1\n4\n1\n1\n0\n0\n0\n0\n100\n1\n") + confirmation + "  ";
+    return std::string(" 10\nx\n1\n10\n1\n1\n4\n1\n1\n0\n0\n0\n80000001\n100\n1\n") + confirmation + "  ";
 }
 
 std::string wizardObjectInvalidNumbers() {

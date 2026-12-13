@@ -2491,6 +2491,7 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             CHECK(object_id != 0);
             CHECK(game.treasure.list[object_id].id == config::dungeon::objects::OBJ_WIZARD);
             CHECK(game.treasure.list[object_id].cost == 100);
+            CHECK(game.treasure.list[object_id].flags == 0x80000001u);
             CHECK(messageContains(driver, "Allocated."));
             driver.keys(wizardObjectInput('y'));
             wizardCreateObjects();

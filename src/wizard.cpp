@@ -7,6 +7,7 @@
 
 #include "headers.h"
 
+#include <cinttypes>
 #include <sstream>
 
 // lets anyone enter wizard mode after a disclaimer... -JEW-
@@ -525,22 +526,14 @@ void wizardCreateObjects() {
         return;
     }
 
-    // can't be constant string, this causes problems with
-    // the GCC compiler and some scanf routines.
-    char pattern[4];
-
-    (void) strcpy(pattern, "%lx");
-
-    int32_t input_number;
-    (void) sscanf(input, pattern, &input_number);
-    item.flags = (uint32_t) input_number;
+    (void) sscanf(input, "%" SCNx32, &item.flags);
 
     putStringClearToEOL("Cost : ", Coord_t{0, 0});
     if (!getStringInput(input, Coord_t{0, 9}, 8)) {
         return;
     }
-    if (stringToNumber(input, input_number)) {
-        item.cost = input_number;
+    if (stringToNumber(input, number)) {
+        item.cost = number;
     }
 
     putStringClearToEOL("Level : ", Coord_t{0, 0});

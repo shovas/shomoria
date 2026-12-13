@@ -189,7 +189,7 @@ On GCC/Clang Unix builds with sanitizer runtimes installed:
 cmake -S . -B build-sanitize -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DUMORIA_SANITIZERS=ON
 cmake --build build-sanitize --parallel
 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-  LSAN_OPTIONS=suppressions=tests/lsan.supp \
+  LSAN_OPTIONS="suppressions=$PWD/tests/lsan.supp" \
   ctest --test-dir build-sanitize --output-on-failure --parallel
 ```
 
