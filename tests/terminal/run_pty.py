@@ -90,13 +90,14 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
                 if not data:
                     break
                 transcript.extend(data)
-                if send_index < len(args.send_on):
+                while send_index < len(args.send_on):
                     marker, keys = args.send_on[send_index]
                     offset = transcript.find(marker.encode(), output_offset)
-                    if offset >= 0:
-                        os.write(master, keys.encode().decode('unicode_escape').encode('latin-1'))
-                        send_index += 1
-                        output_offset = offset + len(marker.encode())
+                    if offset < 0:
+                        break
+                    os.write(master, keys.encode().decode('unicode_escape').encode('latin-1'))
+                    send_index += 1
+                    output_offset = offset + len(marker.encode())
                 if args.split_input and not sent and b'READY_FOR_SPLIT_INPUT' in transcript:
                     # Deliberate fragmentation tests the decoder's inter-byte timeout.
                     for chunk in (b'\x1b', b'[1;', b'2Az'):

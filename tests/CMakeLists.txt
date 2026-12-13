@@ -374,6 +374,12 @@ if (UNIX AND UMORIA_PTY_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --empty-score-file -- "$<TARGET_FILE:umoria>" -d)
+    add_test(NAME terminal.staged-input COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --send-on "MARK ONE" a --send-on "MARK TWO" b --expect "Both replies received"
+        -- "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/terminal/check_staged_input.py")
+    set_tests_properties(terminal.staged-input PROPERTIES LABELS "terminal" TIMEOUT 10)
     add_test(NAME cli.lifecycle COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/cli_lifecycle.py" "$<TARGET_FILE:umoria>")
     set_tests_properties(cli.lifecycle PROPERTIES LABELS "terminal;cli" TIMEOUT 40)
