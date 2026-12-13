@@ -1238,6 +1238,106 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         checkGameInvariants();
         return true;
     }
+    if (name == "spell-confusion-resistance-and-duration") {
+        const Coord_t kobold{start.y, start.x + 2};
+        const Coord_t undead{start.y - 1, start.x};
+        const Coord_t orc{start.y + 1, start.x};
+        driver.world.terrain(undead.y, undead.x, "floor", 1);
+        driver.world.terrain(orc.y, orc.x, "floor", 1);
+        driver.world.terrain(start.y, start.x - 1, "wall", 1);
+        driver.world.monster("kobold", kobold.y, kobold.x, 40, 500);
+        driver.world.monster("skeleton_orc", undead.y, undead.x, 40, 500);
+        driver.world.monster("orc_warrior", orc.y, orc.x, 40, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+
+        auto &susceptible = monsters[dg.floor[kobold.y][kobold.x].creature_id];
+        auto &immune = monsters[dg.floor[undead.y][undead.x].creature_id];
+        auto &resistant = monsters[dg.floor[orc.y][orc.x].creature_id];
+        const auto no_sleep = config::monsters::defense::CD_NO_SLEEP;
+        CHECK(immune.lit && (creature_recall[immune.creature_id].defenses & no_sleep) == 0);
+
+        setRandomSeed(70);
+        CHECK(spellConfuseMonster(start, 6));
+        const int duration = susceptible.confused_amount;
+        CHECK(duration >= 3 && duration <= 18 && susceptible.sleep_count == 0);
+        setRandomSeed(70);
+        CHECK(spellConfuseMonster(start, 6));
+        CHECK(susceptible.confused_amount == duration + 3);
+        CHECK(messageContains(driver, "Kobold appears confused."));
+
+        CHECK(!spellConfuseMonster(start, 8));
+        CHECK(immune.confused_amount == 0 && immune.sleep_count == 500);
+        CHECK((creature_recall[immune.creature_id].defenses & no_sleep) != 0);
+        CHECK(messageContains(driver, "Skeleton Orc is unaffected."));
+
+        // The first roll at seed zero is 8, below the Orc Warrior's level.
+        setRandomSeed(0);
+        CHECK(!spellConfuseMonster(start, 2));
+        CHECK(resistant.confused_amount == 0 && resistant.sleep_count == 0);
+        CHECK((creature_recall[resistant.creature_id].defenses & no_sleep) == 0);
+        CHECK(messageContains(driver, "Orc Warrior is unaffected."));
+        CHECK(!spellConfuseMonster(start, 4));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-drain-life-targets") {
+        const Coord_t living{start.y, start.x + 2};
+        const Coord_t undead{start.y - 1, start.x};
+        driver.world.terrain(undead.y, undead.x, "floor", 1);
+        driver.world.terrain(start.y, start.x - 1, "wall", 1);
+        driver.world.monster("orc_warrior", living.y, living.x, 100, 500);
+        driver.world.monster("skeleton_orc", undead.y, undead.x, 100, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const auto &living_tile = dg.floor[living.y][living.x];
+        const int undead_id = dg.floor[undead.y][undead.x].creature_id;
+        const auto undead_flag = config::monsters::defense::CD_UNDEAD;
+        const auto &immune = monsters[undead_id];
+        const auto &recall = creature_recall[immune.creature_id];
+        CHECK((recall.defenses & undead_flag) == 0);
+
+        CHECK(!spellDrainLifeFromMonster(start, 4));
+        CHECK(!spellDrainLifeFromMonster(start, 8));
+        CHECK(immune.hp == 100 && immune.sleep_count == 500);
+        CHECK((recall.defenses & undead_flag) != 0);
+        CHECK(spellDrainLifeFromMonster(start, 6));
+        CHECK(living_tile.creature_id > 1 && monsters[living_tile.creature_id].hp == 25);
+        CHECK(messageContains(driver, "Orc Warrior screams in agony."));
+        CHECK(spellDrainLifeFromMonster(start, 6));
+        CHECK(living_tile.creature_id == 0);
+        CHECK(messageContains(driver, "Orc Warrior dies in a fit of agony."));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-fire-bolt-resistance") {
+        const Coord_t target{start.y, start.x + 2};
+        driver.world.monster("ancient_red_dragon", target.y, target.x, 100, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &tile = dg.floor[target.y][target.x];
+        tile.permanent_light = false;
+        const int dragon = tile.creature_id;
+        const auto fire = config::monsters::spells::CS_BR_FIRE;
+        const auto &recall = creature_recall[monsters[dragon].creature_id];
+        CHECK((recall.spells & fire) == 0);
+
+        spellFireBolt(start, 6, 32, MagicSpellFlags::Fire, "fire bolt");
+        CHECK(tile.creature_id == dragon && monsters[dragon].hp == 92);
+        CHECK(!tile.permanent_light && (recall.spells & fire) != 0);
+        CHECK(messageContains(driver, "The fire bolt strikes the Ancient Red Dragon."));
+
+        py.flags.blind = 1;
+        py.flags.status |= config::player::status::PY_BLIND;
+        updateMonsters(false);
+        CHECK(!monsters[dragon].lit);
+        spellFireBolt(start, 6, 400, MagicSpellFlags::Fire, "fire bolt");
+        CHECK(tile.creature_id == 0 && !tile.permanent_light);
+        CHECK(messageContains(driver, "The fire bolt strikes it."));
+        CHECK(messageContains(driver, "It dies in a fit of agony."));
+        checkGameInvariants();
+        return true;
+    }
     if (name == "spell-mass-polymorph-targets") {
         const Coord_t target{start.y, start.x + 2};
         const Coord_t winner{start.y, start.x + 4};

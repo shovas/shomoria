@@ -195,6 +195,14 @@ add_headless_test(gameplay.spell-detect-evil-in-darkness umoria_gameplay_tests s
 set_tests_properties(gameplay.spell-stat-drain-sustains gameplay.spell-detect-evil-in-darkness
     PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spell-destroy-adjacent-chest-trap umoria_gameplay_tests spell-destroy-adjacent-chest-trap)
+add_headless_test(gameplay.spell-confusion-resistance-and-duration umoria_gameplay_tests spell-confusion-resistance-and-duration)
+add_headless_test(gameplay.spell-drain-life-targets umoria_gameplay_tests spell-drain-life-targets)
+add_headless_test(gameplay.spell-fire-bolt-resistance umoria_gameplay_tests spell-fire-bolt-resistance)
+set_tests_properties(
+    gameplay.spell-confusion-resistance-and-duration
+    gameplay.spell-drain-life-targets
+    gameplay.spell-fire-bolt-resistance
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spell-mass-polymorph-targets umoria_gameplay_tests spell-mass-polymorph-targets)
 add_headless_test(gameplay.spell-clone-sleeping-target umoria_gameplay_tests spell-clone-sleeping-target)
 add_headless_test(gameplay.spell-change-monster-hit-points umoria_gameplay_tests spell-change-monster-hit-points)
