@@ -48,6 +48,46 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "store-sell-final-relative" || name == "store-sell-final-repeat" || name == "store-sell-final-reputation") {
+        const bool reputation = name == "store-sell-final-reputation";
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 100);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        py.inventory[0].cost = 1000;
+        const int item_id = py.inventory[0].id;
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.good_purchases = reputation ? SHRT_MAX : 0;
+        store_owners[0].race = py.misc.race_id;
+        store_owners[0].max_cost = 1000;
+        store_owners[0].min_inflate = 150;
+        store_owners[0].max_inflate = 150;
+        store_owners[0].haggles_per = 10;
+        setRandomSeed(70);
+
+        // Both inflation bounds give an offer of 500. A first ask above
+        // that value drives a counteroffer before the player accepts it.
+        std::string keys = "sa";
+        if (!reputation)
+            keys += "810\n";
+        keys += name == "store-sell-final-relative" ? "-310\n" : "\n";
+        keys += ESCAPE;
+        driver.keys(keys);
+        storeEnter(0);
+
+        CHECK(py.misc.au == 600 && py.pack.unique_items == 0);
+        CHECK(store.unique_items_counter == 1 && store.inventory[0].item.id == item_id);
+        CHECK(store.good_purchases == (reputation ? SHRT_MAX : 1));
+        CHECK(messageContains(driver, "You've sold"));
+        if (reputation)
+            CHECK(messageContains(driver, "After a long bargaining session"));
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "store-haggle-cycles") {
         driver.world.option("random_monsters", 0);
         Coord_t target{start.y, start.x + 1};
