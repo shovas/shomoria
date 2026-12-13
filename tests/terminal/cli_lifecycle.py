@@ -22,6 +22,8 @@ def main():
     runner = [sys.executable, str(HERE / 'run_pty.py'), '--resources', str(game.parent),
               '--fixtures', str(HERE.parent / 'fixtures'), '--save-name', 'game.sav',
               '--expect', 'Saving game...', '--forbid', 'Please try again without that save file.']
+    if args.failure_dir:
+        runner.append('--keep-failed-save')
 
     def run(stages, *options):
         inputs = [arg for marker, keys in stages for arg in ('--send-on', marker, keys)]

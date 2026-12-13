@@ -30,6 +30,7 @@ parser.add_argument('--send-on', nargs=2, action='append', default=[], metavar=(
                     help='Send text (with Python byte escapes) after matching fresh terminal output')
 parser.add_argument('--save-input', type=Path, help='Stage this save as game.sav')
 parser.add_argument('--save-output', help='Export the generated save after a successful run')
+parser.add_argument('--keep-failed-save', action='store_true', help='Also export an existing save when the PTY checks fail')
 parser.add_argument('--save-name', default='roundtrip.sav', choices=('roundtrip.sav', 'game.sav'))
 parser.add_argument('--omit-score-file', action='store_true', help='Do not copy scores.dat into the isolated run directory')
 parser.add_argument('--empty-score-file', action='store_true', help='Create an empty score file for the child')
@@ -132,12 +133,15 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
         failures.append('split-input readiness marker never appeared')
     if args.interrupt_input and not interrupt_sent:
         failures.append('interrupt-input readiness marker never appeared')
+    save_path = Path(work) / args.save_name
     if failures:
+        if args.keep_failed_save and args.save_output and save_path.is_file():
+            shutil.copyfile(save_path, args.save_output)
         print('\n'.join(failures))
         print('Command:', command)
         print('Terminal:', args.term)
         print('Transcript (escaped):', repr(output))
         raise SystemExit(1)
     if args.save_output:
-        shutil.copyfile(Path(work) / args.save_name, args.save_output)
+        shutil.copyfile(save_path, args.save_output)
     print('PASS', ' '.join(command[1:]))
