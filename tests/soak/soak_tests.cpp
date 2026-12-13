@@ -2,11 +2,13 @@
 #include "headers.h"
 #include "check.h"
 #include "fixed_clock.h"
+#include "game_driver.h"
 #include "game_invariants.h"
 #include "memory_terminal.h"
 #include "world.h"
 #include "world_builder.h"
 #include <cstdint>
+#include <utility>
 #include <stdexcept>
 #include <string>
 
@@ -229,8 +231,57 @@ void runSoak(uint32_t seed, uint8_t class_id, int command_budget) {
     setTerminalBackend(previous);
 }
 
+void runStairCircuit() {
+    GameDriver driver;
+    driver.load("fixtures/corridor.txt");
+    driver.world.inventory("ration", 3, 1);
+    driver.finalizeFixture();
+    seedsInitialize(2026);
+    dg.current_level = 1;
+    generateCave();
+    DungeonSession session;
+    initializeDungeonSession(session);
+    driver.terminal.autoPaginate(true);
+
+    const int original_weight = py.pack.weight;
+    const int start_turn = dg.game_turn;
+    for (char command : std::string(">>><<<")) {
+        checkGameInvariants();
+        const bool down = command == '>';
+        const int stair = down ? config::dungeon::objects::OBJ_DOWN_STAIR : config::dungeon::objects::OBJ_UP_STAIR;
+        Coord_t destination{-1, -1};
+        for (int y = 1; y < dg.height - 1 && destination.y < 0; ++y) {
+            for (int x = 1; x < dg.width - 1; ++x) {
+                const auto &tile = dg.floor[y][x];
+                if (tile.creature_id == 0 && tile.treasure_id && game.treasure.list[tile.treasure_id].id == stair) {
+                    destination = Coord_t{y, x};
+                    break;
+                }
+            }
+        }
+        CHECK(destination.y >= 0);
+        // Move a generated staircase to the player to isolate the transition.
+        std::swap(dg.floor[py.pos.y][py.pos.x].treasure_id, dg.floor[destination.y][destination.x].treasure_id);
+
+        session.random_monsters = false;
+        const int expected_depth = dg.current_level + (down ? 1 : -1);
+        driver.keys(std::string(1, command));
+        CHECK(advanceDungeonSession(session, false) == DungeonStep::LevelChanged);
+        CHECK(dg.current_level == expected_depth);
+        checkGameInvariants();
+
+        generateCave();
+        initializeDungeonSession(session);
+        checkGameInvariants();
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].items_count == 3 && py.pack.weight == original_weight);
+    }
+    CHECK(dg.current_level == 1 && dg.game_turn == start_turn + 6);
+}
+
 void test(const std::string &name) {
-    if (name == "warrior-1500") {
+    if (name == "stair-circuit") {
+        runStairCircuit();
+    } else if (name == "warrior-1500") {
         runSoak(101u, 0, 1500);
     } else if (name == "mage-1500") {
         runSoak(202u, 1, 1500);
