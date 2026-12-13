@@ -346,3 +346,31 @@ The next batch should tackle the remaining spell effects and monster
 behavior. The largest current gaps are spells (179), monsters (107),
 inventory UI (104), stores (95), and recall text (36). Keep the full coverage
 mission active. The current evidence establishes progress toward it.
+
+### Second coverage batch
+
+- Directional disarm and destruction check their different effects on traps,
+  chests, and locked or secret doors. Wall building and earthquakes check
+  damage or healing for ordinary, immobile, and phasing monsters. Starlite and
+  fireball check light, exact elemental damage, loot destruction, and recall.
+  Other cases check sustained stats and temporary evil detection.
+- Monster tests cover invisible and infrared sight, surviving or dying in
+  rock, resisted hostile spells, and healing from capped mana drain.
+  Recall checks the rendered descriptions for awareness and carried gold.
+- The full-pack inventory test now distinguishes the initial takeoff guard,
+  an occupied drop tile, a declined drop, and an accepted drop upon resuming
+  item selection. Store tests exercise final sale offers through an explicit
+  decrement, a repeated offer, and the reputation shortcut.
+- The next inventory targets are interrupted menu recovery, numeric
+  inscription selection, ring-hand choice, and switching to equipped-item
+  drop. Remaining combat targets include the confusion counterattack and
+  cannibalistic monster multiplication. Store work should address rejected
+  bids and signed arithmetic separately. Preserve state and message
+  assertions on these paths before measuring their line gains.
+- All 821 cases passed in fresh instrumented Debug, Release, and ASan+UBSan
+  Linux builds. The annotated report in `/tmp/umoria-audit-batch2-complete/`
+  records 15,323 of 15,834 instrumented lines (96.77%). That is 182 more lines
+  than the prior checkpoint. No exclusions or production changes were made.
+- The remaining 511 lines include inventory UI (95), monsters (87), spell
+  effects (81), stores (52), and recall (24). Full Linux line coverage is
+  still open. Branch and cross-platform coverage remain separate checks.
