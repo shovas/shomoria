@@ -450,3 +450,23 @@ mission active. The current evidence establishes progress toward it.
   (56), inventory UI (52), stores (33), and recall (24). Next, test
   protection from evil against a visible attacker, monster unlocking
   and opening doors, and the associated combat messages and recall.
+
+### Seventh coverage batch
+
+- Four monster scenarios verify repulsion and evil recall for a visible
+  Orc Warrior, attack damage once protection ends, separate unlocking
+  and opening turns for a locked door, and opening a secret door.
+  Both door scenarios check that the monster advances on the next turn.
+- Adjacent sleep distinguishes innate immunity from a susceptible
+  target. The test confirms that the visible Skeleton Orc's immunity
+  enters recall and that both ignoring the player and waking are
+  recorded as the Kobold's sleep wears off.
+- All 847 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  Fresh Linux GCC coverage reached 15,455 of 15,834 lines (97.61%).
+  The report in `/tmp/umoria-audit-batch7/` records 21 newly executed
+  lines in `monster.cpp`.
+- There are 379 lines left, led by spells (56), inventory UI (52), monsters
+  (42), stores (33), and recall (24). Next, exercise confusion on newly
+  and already confused targets, distinguish innate resistance from a
+  level-based save, and verify drain life against living and undead
+  creatures.
