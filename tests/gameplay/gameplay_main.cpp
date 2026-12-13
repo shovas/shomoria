@@ -26,5 +26,17 @@ static void test(const std::string &name) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && std::string(argv[1]) == "--check-lifecycle-save") {
+        try {
+            const std::string stage = argv[2];
+            CHECK(stage == "created" || stage == "resumed");
+            GameDriver driver;
+            checkLifecycleSave(argv[3], stage == "resumed");
+            return 0;
+        } catch (const std::exception &error) {
+            std::cerr << argv[2] << " save: " << error.what() << '\n';
+            return 1;
+        }
+    }
     return runTest(argc, argv, test);
 }

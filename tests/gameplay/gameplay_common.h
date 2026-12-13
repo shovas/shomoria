@@ -134,3 +134,5 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
 bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start);
 bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t start);
 bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t start);
+
+void checkLifecycleSave(const char *path, bool resumed);

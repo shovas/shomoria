@@ -381,7 +381,8 @@ if (UNIX AND UMORIA_PTY_TESTS)
         -- "${PYTHON_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/terminal/check_staged_input.py")
     set_tests_properties(terminal.staged-input PROPERTIES LABELS "terminal" TIMEOUT 10)
     add_test(NAME cli.lifecycle COMMAND "${PYTHON_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/cli_lifecycle.py" "$<TARGET_FILE:umoria>")
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/cli_lifecycle.py" "$<TARGET_FILE:umoria>"
+        --check-saves "$<TARGET_FILE:umoria_gameplay_tests>")
     set_tests_properties(cli.lifecycle PROPERTIES LABELS "terminal;cli" TIMEOUT 40)
     set_tests_properties(cli.version cli.help cli.options cli.seed-negative-number cli.invalid-seed cli.seed-out-of-range cli.seed-overflow cli.score-open-failure cli.scores PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
 endif ()

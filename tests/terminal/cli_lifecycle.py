@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('game', type=Path)
+    parser.add_argument('--check-saves', type=Path, help='Path to umoria_gameplay_tests')
     parser.add_argument('--export-save', type=Path)
     parser.add_argument('--export-resumed-save', type=Path)
     args = parser.parse_args()
@@ -43,6 +44,11 @@ def main():
              ('Which direction?', '4x'), ('@', r'\x18'), ('more-', ' '), splash],
             '--save-input', str(first_save), '--save-output', str(second_save),
             '--forbid', 'Choose a race')
+        if args.check_saves:
+            checker = args.check_saves.resolve()
+            for stage, save_path in (('created', first_save), ('resumed', second_save)):
+                subprocess.run([str(checker), '--check-lifecycle-save', stage, str(save_path)],
+                               cwd=work, check=True)
         if args.export_save:
             args.export_save.write_bytes(first_save.read_bytes())
         if args.export_resumed_save:

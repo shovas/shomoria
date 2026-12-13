@@ -1641,19 +1641,7 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         return true;
     }
     if (name == "load-upstream-fixture") {
-        config::files::save_game = "fixtures/upstream-3bf8abc.sav";
-        py = Player_t{};
-        dg = Dungeon_t{};
-        dg.game_turn = -1;
-        game = Game_t{};
-        bool generate = true;
-        CHECK(loadGame(generate));
-        CHECK(!generate);
-        CHECK(std::string(py.misc.name) == "Upstream Hero");
-        CHECK(py.misc.race_id == 0 && py.misc.class_id == 0 && py.misc.level == 1);
-        CHECK(py.misc.current_hp == 20 && py.misc.au == 242 && py.pack.unique_items == 5);
-        CHECK(dg.game_turn == 2 && dg.current_level == 0);
-        CHECK(py.pos.y == 20 && py.pos.x == 63 && dg.floor[20][63].creature_id == 1);
+        checkLifecycleSave("fixtures/upstream-3bf8abc.sav", false);
         return true;
     }
     if (name == "save-roundtrip" || name == "load-fixture") {
@@ -2525,4 +2513,21 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         return true;
     }
     return false;
+}
+
+void checkLifecycleSave(const char *path, bool resumed) {
+    config::files::save_game = path;
+    py = Player_t{};
+    dg = Dungeon_t{};
+    dg.game_turn = -1;
+    game = Game_t{};
+    bool generate = true;
+    CHECK(loadGame(generate));
+    CHECK(!generate);
+    CHECK(std::string(py.misc.name) == "Upstream Hero");
+    CHECK(py.misc.race_id == 0 && py.misc.class_id == 0 && py.misc.level == 1);
+    CHECK(py.misc.current_hp == 20 && py.misc.au == 242 && py.pack.unique_items == 5);
+    CHECK(dg.game_turn == (resumed ? 4 : 2) && dg.current_level == 0);
+    int expected_x = resumed ? 62 : 63;
+    CHECK(py.pos.y == 20 && py.pos.x == expected_x && dg.floor[20][expected_x].creature_id == 1);
 }
