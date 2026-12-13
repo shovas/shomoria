@@ -219,6 +219,20 @@ add_headless_test(gameplay.caster-levelup umoria_gameplay_tests caster-levelup)
 add_headless_test(gameplay.spells-corpus-extra umoria_gameplay_tests spells-corpus-extra)
 add_headless_test(gameplay.wand-mud-and-disarm umoria_gameplay_tests wand-mud-and-disarm)
 add_headless_test(gameplay.store-final-offer-accept umoria_gameplay_tests store-final-offer-accept)
+add_headless_test(gameplay.store-buy-final-retry umoria_gameplay_tests store-buy-final-retry)
+add_headless_test(gameplay.store-buy-final-rejected umoria_gameplay_tests store-buy-final-rejected)
+add_headless_test(gameplay.store-buy-final-kicked umoria_gameplay_tests store-buy-final-kicked)
+add_headless_test(gameplay.store-sell-final-rejected umoria_gameplay_tests store-sell-final-rejected)
+add_headless_test(gameplay.store-sell-final-kicked umoria_gameplay_tests store-sell-final-kicked)
+add_headless_test(gameplay.store-sell-final-retry umoria_gameplay_tests store-sell-final-retry)
+set_tests_properties(
+    gameplay.store-buy-final-retry
+    gameplay.store-buy-final-rejected
+    gameplay.store-buy-final-kicked
+    gameplay.store-sell-final-rejected
+    gameplay.store-sell-final-kicked
+    gameplay.store-sell-final-retry
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.store-sell-final-relative umoria_gameplay_tests store-sell-final-relative)
 add_headless_test(gameplay.store-sell-final-repeat umoria_gameplay_tests store-sell-final-repeat)
 add_headless_test(gameplay.store-sell-final-reputation umoria_gameplay_tests store-sell-final-reputation)

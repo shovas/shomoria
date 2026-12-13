@@ -48,7 +48,74 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
-    if (name == "store-sell-final-relative" || name == "store-sell-final-repeat" || name == "store-sell-final-reputation") {
+    if (name == "store-buy-final-retry" || name == "store-buy-final-rejected" || name == "store-buy-final-kicked" ||
+        name == "store-sell-final-rejected" || name == "store-sell-final-kicked") {
+        const bool retry = name == "store-buy-final-retry";
+        const bool buying = retry || name == "store-buy-final-rejected" || name == "store-buy-final-kicked";
+        const bool kicked = name == "store-buy-final-kicked" || name == "store-sell-final-kicked";
+        driver.world.player("gold", 2000);
+        if (!buying)
+            driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 2000;
+        owner.min_inflate = owner.max_inflate = 150;
+        owner.haggles_per = 1;
+        owner.max_insults = kicked ? 0 : 1;
+
+        const int ration = WorldBuilder::itemId("ration");
+        if (buying) {
+            store.unique_items_counter = 1;
+            auto &stock = store.inventory[0];
+            inventoryItemCopyTo(ration, stock.item);
+            stock.item.cost = 1000;
+            stock.cost = 0;
+        } else {
+            py.inventory[0].cost = 1000;
+        }
+
+        // Equal inflation bounds put the opening price at the final price.
+        // Keep making concessions without matching it to exhaust the limit.
+        std::string keys = buying ? "pa690\n900\n1100\n1300\n" : "sa810\n760\n710\n660\n";
+        if (retry)
+            keys = "pa690\n+900\n+810\n";
+        if (!kicked)
+            keys += ESCAPE;
+        setRandomSeed(70);
+        driver.keys(keys);
+        storeEnter(0);
+
+        if (retry) {
+            CHECK(py.misc.au == 500 && store.good_purchases == 1);
+            CHECK(py.pack.unique_items == 1 && py.inventory[0].id == ration);
+            CHECK(store.unique_items_counter == 0 && store.insults_counter == 0);
+            CHECK(std::any_of(std::begin(speech_sorry), std::end(speech_sorry),
+                              [&](const char *reply) { return messageContains(driver, reply); }));
+            CHECK(!driver.terminal.inputReady());
+            checkGameInvariants();
+            return true;
+        }
+
+        CHECK(py.misc.au == 2000 && store.good_purchases == 0);
+        CHECK(py.pack.unique_items == (buying ? 0 : 1));
+        CHECK(store.unique_items_counter == (buying ? 1 : 0));
+        const auto &item = buying ? store.inventory[0].item : py.inventory[0];
+        CHECK(item.id == ration && item.items_count == 1 && item.cost == 1000);
+        CHECK(store.insults_counter == (kicked ? 0 : 1));
+        CHECK(store.bad_purchases == (kicked ? 1 : 0));
+        CHECK((store.turns_left_before_closing > dg.game_turn) == kicked);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-sell-final-relative" || name == "store-sell-final-repeat" || name == "store-sell-final-reputation" ||
+        name == "store-sell-final-retry") {
         const bool reputation = name == "store-sell-final-reputation";
         driver.world.inventory("ration", 1, 1);
         driver.world.player("gold", 100);
@@ -73,7 +140,9 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         std::string keys = "sa";
         if (!reputation)
             keys += "810\n";
-        keys += name == "store-sell-final-relative" ? "-310\n" : "\n";
+        if (name == "store-sell-final-retry")
+            keys += "-400\n";
+        keys += name == "store-sell-final-relative" || name == "store-sell-final-retry" ? "-310\n" : "\n";
         keys += ESCAPE;
         driver.keys(keys);
         storeEnter(0);
@@ -84,6 +153,9 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(messageContains(driver, "You've sold"));
         if (reputation)
             CHECK(messageContains(driver, "After a long bargaining session"));
+        if (name == "store-sell-final-retry")
+            CHECK(std::any_of(std::begin(speech_sorry), std::end(speech_sorry),
+                              [&](const char *reply) { return messageContains(driver, reply); }));
         CHECK(!driver.terminal.inputReady());
         checkGameInvariants();
         return true;
