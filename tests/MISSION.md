@@ -150,3 +150,58 @@ run, use the sanitizer configuration in the [test guide](README.md).
   haggle offer boundary as part of the independent store fix.
 - Upstream submission and macOS and Windows CI runs are review follow-ups.
   Repository changes are local.
+
+## Current mission after the batch review
+
+The previous batch is committed and pushed through `0140e5f`. The follow-up
+review passed all 793 Debug registrations and reproduced two gaps. A lifecycle
+script with no eastward movement still passed, and the PTY runner stalled when
+one read delivered two input markers. Audit the checks for gameplay outcomes
+while keeping the normal upstream build and game behavior intact.
+
+1. Drain every fresh marker in each PTY read. Register a regression with a child
+   that emits two markers together before waiting for the replies.
+2. Check both newly written lifecycle saves against the upstream baseline,
+   including turn and player position after the run interruption. Reuse the
+   save loader and demonstrate that skipping the eastward move fails.
+3. Replace the book-corpus scripts that queue unusable replies with explicit
+   representative casts and prayers. Verify that each intended book is
+   reached and that focused refusal cases assert their reason.
+4. Add a deterministic multi-level stairs scenario. Check invariants at each
+   transition and on the new level. Keep the four random-play seeds.
+5. Ensure the sanitizer configure uses the compiler that the probe selected.
+   Review diagnostic and test-runner documentation against the final behavior.
+6. Run the relevant targeted checks and complete Debug and Release suites,
+   exercise additional generated cases, and record any platform limits.
+   Commit the work by topic and leave it available for local review.
+
+### Follow-up evidence
+
+- The coalesced-marker probe is now a registered terminal test. It emits both
+  markers in one write and checks the replies in order.
+- The lifecycle test loads both new saves with Umoria's loader and checks the
+  character, HP, gold, pack size, dungeon, turn, and position. Both the branch
+  and pinned upstream executable passed. Replacing eastward movement with
+  another rest fails the created-save check. Reversing the resumed run fails
+  the resumed-save check.
+- Both book scenarios cast one representative spell from each of four books.
+  They assert the expected worked bit and mana expenditure. Existing dedicated
+  refusal tests still check blindness, confusion, and exhaustion.
+- The stair circuit performs three descents and three ascents through
+  generated levels. It checks world references before and after generation,
+  verifies the carried stack and weight, and requires all six turns.
+- A runner probe with a non-default cached compiler verified that the same
+  compiler path reaches the sanitizer capability probe and CMake configure.
+- All 50 extended generated cases passed with replay at seed 2026.
+- Further useful work includes comparing full inventories across generated
+  save/reload sequences, including the failed live saves in PTY diagnostics,
+  and carrying recorded compiler identity through the Release, UB-trap, and
+  coverage configurations. Cross-platform CI and an upstream contribution
+  remain review follow-ups.
+- Final Linux verification passed all 795 tests in Debug, Release, and
+  ASan+UBSan, plus all 764 tests in the Python-free build. Both PTY regressions
+  passed 15 consecutive runs.
+- The 90% coverage gate passed at 14,950 of 15,834 source lines (94.42%).
+  This is 32 fewer executed lines than the previous batch, mainly in
+  `src/spells.cpp`, after replacing the permissive book scripts. Recover
+  useful coverage with focused assertions for individual spell effects.

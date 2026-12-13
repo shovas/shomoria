@@ -154,13 +154,14 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
   spells, combat, monster recall/AI, stores, and save compatibility.
 - `soak/`: deterministic seeded random-play soak tests (`soak.warrior-1500`, `soak.mage-1500`,
   `soak.priest-1500`, `soak.rogue-1500`) require 1,500 dispatched commands and check invariants throughout.
+  `soak.stair-circuit` checks world and inventory state across three descents and three ascents.
 - `meta.test-registration`: `check_test_registration.py` checks registration parity
   for literal scenario names in the CMake registrations and C++ dispatchers.
 - `generation/`: seeded production dungeon generation, boundaries, staircase
   reachability, entity invariants across a fixed seed corpus, and portable FNV-1a
   world-generation golden hashes (`generation.golden-hashes` vs `fixtures/generation_hashes.txt`).
 - `headless/`: portable screen, prompt, bounded-step, and diagnostic tests; runner.
-- `terminal/`: real curses colour/input integration and CLI smoke tests.
+- `terminal/`: real curses input and rendering, CLI smoke tests, and a save/resume lifecycle that checks persisted state.
 - `scenarios/`: reusable command scripts, including a deliberate diagnostic failure.
 - `fixtures/`: ASCII maps and a synthetic versioned save; see their README.
 - `support/`: driver, validated world builders, memory terminal, fixed clock, fixtures, and process isolation.
