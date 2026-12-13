@@ -46,16 +46,20 @@ def wrap_priority(cmd: list[str], nice_val: int | None, ionice_cls: int | None) 
     return prefix + cmd
 
 
-def has_sanitizers(build_dir: Path) -> bool:
-    # Use the same compiler selected by CMake for the primary build.
+def configured_compiler(build_dir: Path) -> str:
+    # The primary build may use a compiler selected in an existing CMake cache.
     cache = (build_dir / "CMakeCache.txt").read_text()
     compiler = re.search(r"^CMAKE_CXX_COMPILER:[^=]+=(.+)$", cache, re.MULTILINE)
     if compiler is None:
-        return False
+        raise RuntimeError("Could not find CMAKE_CXX_COMPILER in the primary build cache")
+    return compiler[1]
+
+
+def has_sanitizers(compiler: str) -> bool:
     with tempfile.TemporaryDirectory(prefix="umoria-sanitizer-probe-") as probe:
         executable = Path(probe) / "probe"
         result = subprocess.run(
-            [compiler[1], "-fsanitize=address,undefined", "-x", "c++", "-", "-o", str(executable)],
+            [compiler, "-fsanitize=address,undefined", "-x", "c++", "-", "-o", str(executable)],
             input="int main() { return 0; }\n",
             text=True,
             capture_output=True,
@@ -175,13 +179,14 @@ def main() -> int:
                 run_step(["ctest", "--test-dir", str(ub_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
                 executed.append("full: UB-trap CTest")
 
-            if args.sanitizers or (platform.system() == "Linux" and has_sanitizers(build_dir)):
+            if args.sanitizers or (platform.system() == "Linux" and has_sanitizers(configured_compiler(build_dir))):
                 san_env = os.environ.copy()
                 san_env["ASAN_OPTIONS"] = "detect_leaks=1"
                 san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
                 san_env["LSAN_OPTIONS"] = f"suppressions={ROOT / 'tests/lsan.supp'}"
                 run_step(
-                    ["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON"],
+                    ["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON",
+                     f"-DCMAKE_CXX_COMPILER={configured_compiler(build_dir)}"],
                     args.nice,
                     args.ionice,
                 )
@@ -236,7 +241,8 @@ def main() -> int:
             san_env["ASAN_OPTIONS"] = "detect_leaks=1"
             san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
             san_env["LSAN_OPTIONS"] = f"suppressions={ROOT / 'tests/lsan.supp'}"
-            run_step(["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON"], args.nice, args.ionice)
+            run_step(["cmake", "-S", ".", "-B", str(san_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_SANITIZERS=ON",
+                     f"-DCMAKE_CXX_COMPILER={configured_compiler(build_dir)}"], args.nice, args.ionice)
             run_step(["cmake", "--build", str(san_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
             run_step(["ctest", "--test-dir", str(san_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice, env=san_env)
             executed.append("sanitizers: ASan+UBSan CTest")
