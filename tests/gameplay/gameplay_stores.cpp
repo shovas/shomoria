@@ -21,6 +21,33 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
             CHECK(stores[store_id].insults_counter == 0);
         return true;
     }
+    if (name == "store-sell-caps") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 500);
+        driver.finalizeFixture();
+        driver.enableInvariantChecks();
+        driver.terminal.autoPaginate(true);
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        store_owners[0].max_cost = 1000;
+        py.inventory[0].cost = 50000;
+        const int sold_id = py.inventory[0].id;
+
+        driver.keys(std::string("sa1000\n") + ESCAPE);
+        storeEnter(0);
+
+        CHECK(messageContains(driver, "I have not the money to afford such a fine item"));
+        CHECK(messageContains(driver, "You've sold"));
+        CHECK(py.misc.au == 1500);
+        CHECK(py.pack.unique_items == 0 && py.pack.weight == 0);
+        CHECK(store.unique_items_counter == 1);
+        CHECK(store.inventory[0].item.id == sold_id && store.inventory[0].item.items_count == 1);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name.rfind("store-", 0) == 0) {
         int32_t sell_insult_offer = 0;
         int32_t purchase_insult_offer = 0;
@@ -494,39 +521,6 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         driver.keys("\x1b\x1b");
         (void) driver.step();
         CHECK(py.pos.y == target.y && py.pos.x == target.x);
-        return true;
-    }
-    if (name == "store-sell-caps") {
-        driver.world.option("random_monsters", 0);
-        driver.world.object("item:372", start.y, start.x + 1, 1);
-        py.misc.au = 50000;
-        // General Store (stores[0]) buys TV_FOOD, TV_FLASK, TV_SPIKE; keep count=1 so 'sa' skips quantity prompt
-        driver.world.inventory("ration", 1, 1);
-        driver.world.inventory("flask_of_oil", 1, 1);
-        driver.world.inventory("iron_spike", 1, 1);
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        // 1) Item worth more than store owner's max_cost -> "I have not the money..."
-        stores[0].owner_id = 0;
-        store_owners[0].max_cost = 1000;
-        for (int i = 0; i < py.pack.unique_items; ++i)
-            py.inventory[i].cost = 50000;
-        driver.keys("6say ");
-        (void) driver.step();
-        CHECK(py.misc.au > 50000);
-        // 2) good_purchases high -> "After a long bargaining session..."
-        store_owners[0].max_cost = 10000;
-        stores[0].good_purchases = 200;
-        for (int i = 0; i < py.pack.unique_items; ++i)
-            py.inventory[i].cost = 200;
-        driver.keys("say ");
-        (void) driver.step();
-        // 3) Haggle sell counter-offers: high (>max_per), middle, and low (<min_per insult)
-        stores[0].good_purchases = 0;
-        for (int i = 0; i < py.pack.unique_items; ++i)
-            py.inventory[i].cost = 1000;
-        driver.keys("sa5000\n1200\n1\n   \x1b\x1b");
-        (void) driver.step();
-        CHECK(!game.character_is_dead);
         return true;
     }
     if (name == "store-all-shops-sell") {
