@@ -205,3 +205,46 @@ while keeping the normal upstream build and game behavior intact.
   This is 32 fewer executed lines than the previous batch, mainly in
   `src/spells.cpp`, after replacing the permissive book scripts. Recover
   useful coverage with focused assertions for individual spell effects.
+
+## Current mission after final review
+
+The seven follow-up commits passed all 795 Debug tests. Removing the queued
+run interruption still let the executable save, and the saved-turn assertion
+correctly failed. The remaining improvements concern what the tests assert and
+what they retain for diagnosis. The test harness remains the scope of this
+mission, with upstream submission and platform CI reserved for review.
+
+1. Compare the identities and stack sizes of carried and equipped items in the
+   live and frozen saves. Verify item identity through the stair circuit too.
+2. Retain both live saves under CTest's existing failure artifact directory.
+   Include observed and expected save state in the checker error. Exercise
+   these paths using deliberately wrong movement in a scratch script.
+3. Give every representative book selection an observable effect assertion.
+   Use deterministic inputs and test fixture state to exercise the spell
+   effects, then verify that suppressing an effect fails independently of
+   mana and the worked flag.
+4. Run targeted checks, full Debug and Release tests, and coverage. Record
+   evidence and remaining platform limits. Commit by topic.
+
+### Verification evidence
+
+- The save checker validates the five upstream pack stacks by ID and count and
+  checks that the equipment slots are empty. The frozen fixture and both saves
+  written by the pinned upstream executable passed these assertions.
+- The six-transition stair circuit compares the carried item's ID, stack size,
+  and weight at every regenerated level.
+- Replacing the initial movement key with rest produced an expected position
+  of (20,63) and an observed position of (20,62). Both generated saves were
+  retained under the configured failure directory. CTest places this directory
+  under the existing CI artifact path `build-test/tests/work/`.
+- The eight representative casts check healing, poison reduction, chanting,
+  food creation, or haste in addition to spell bookkeeping. A scratch build
+  with Cure Poison disabled failed the poison-counter assertion.
+- All 795 tests passed in the Linux Debug and Release builds. macOS and
+  Windows were not exercised locally.
+- A forced PTY-output rejection after the game wrote its first save also
+  retained that save, even though the normal export step failed.
+- All 795 tests passed with ASan+UBSan. The 90% GCC line coverage gate passed at
+  94.42% (14,950 of 15,834 lines), the same as the preceding batch. This pass
+  strengthens the assertions for code already reached. Individual untested
+  spell branches and broader save fixtures remain opportunities for expansion.

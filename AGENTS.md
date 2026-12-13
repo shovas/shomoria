@@ -1,7 +1,7 @@
 # Repository instructions
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for upstream constraints and style.
-For test-harness work, also read [the current mission](tests/MISSION.md#current-mission-after-the-batch-review) and
+For test-harness work, also read [the current mission](tests/MISSION.md#current-mission-after-final-review) and
 [the test guide](tests/README.md). Record verified milestones and open work in
 the mission. Keep packaging and normal build behavior compatible with upstream.
 Use the scenario and fixture guides when changing their formats or data.

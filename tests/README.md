@@ -176,7 +176,8 @@ resources and fixtures into fresh directories under `BUILD/tests/work/`; success
 cleans up, failure retains artifacts there. `failure-state.json`,
 `failure-screen.txt`, and `failure-trace.txt` capture assertions and replay inputs.
 CTest records output in `Testing/Temporary/LastTest.log`; CI uploads failure
-artifacts. Keep screen assertions separate from game-state assertions.
+artifacts. Failed CLI lifecycle checks retain the saves written so far under
+`BUILD/tests/work/cli.lifecycle-*/`. Keep screen assertions separate from game-state assertions.
 
 Save tests compare persisted fields after clearing in-memory state. A separate
 test loads the committed 5.7.15 fixture, protecting against coordinated writer and

@@ -64,5 +64,6 @@ python3 tests/terminal/cli_lifecycle.py /path/to/upstream-build/umoria/umoria \
 ```
 
 Pass `--check-saves /path/to/build-test/tests/umoria_gameplay_tests` to the
-lifecycle script to validate both live saves. The resumed save must record
+lifecycle script to validate both live saves, including the five pack stacks
+and empty equipment slots. The resumed save must record
 turn 4 at row 20, column 62 after the interrupted westward run.
