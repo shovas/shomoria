@@ -175,6 +175,10 @@ add_headless_test(gameplay.spell-fireball-vulnerability umoria_gameplay_tests sp
 add_headless_test(gameplay.spell-fireball-resistance-and-loot umoria_gameplay_tests spell-fireball-resistance-and-loot)
 set_tests_properties(gameplay.spell-starlite-targets gameplay.spell-fireball-vulnerability gameplay.spell-fireball-resistance-and-loot
     PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.spell-stat-drain-sustains umoria_gameplay_tests spell-stat-drain-sustains)
+add_headless_test(gameplay.spell-detect-evil-in-darkness umoria_gameplay_tests spell-detect-evil-in-darkness)
+set_tests_properties(gameplay.spell-stat-drain-sustains gameplay.spell-detect-evil-in-darkness
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
 add_headless_test(gameplay.ui-inventory-full-pack umoria_gameplay_tests ui-inventory-full-pack)
 add_headless_test(gameplay.item-description-chests-and-charges umoria_gameplay_tests item-description-chests-and-charges)

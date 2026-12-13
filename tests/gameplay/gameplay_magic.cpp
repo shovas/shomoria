@@ -1146,6 +1146,56 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         checkGameInvariants();
         return true;
     }
+    if (name == "spell-stat-drain-sustains") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const struct {
+            int stat;
+            bool &sustain;
+            void (*drain)();
+        } cases[] = {
+            {PlayerAttr::A_STR, py.flags.sustain_str, spellLoseSTR},
+            {PlayerAttr::A_INT, py.flags.sustain_int, spellLoseINT},
+            {PlayerAttr::A_WIS, py.flags.sustain_wis, spellLoseWIS},
+            {PlayerAttr::A_DEX, py.flags.sustain_dex, spellLoseDEX},
+            {PlayerAttr::A_CON, py.flags.sustain_con, spellLoseCON},
+            {PlayerAttr::A_CHR, py.flags.sustain_chr, spellLoseCHR},
+        };
+        for (const auto &test : cases) {
+            const int old_value = py.stats.current[test.stat];
+            CHECK(old_value == 10);
+            test.sustain = true;
+            test.drain();
+            CHECK(py.stats.current[test.stat] == old_value);
+
+            test.sustain = false;
+            test.drain();
+            CHECK(py.stats.current[test.stat] == old_value - 1);
+            CHECK(py.stats.max[test.stat] == old_value);
+        }
+        return true;
+    }
+    if (name == "spell-detect-evil-in-darkness") {
+        const Coord_t evil{start.y, start.x + 3};
+        const Coord_t neutral{start.y, start.x + 4};
+        driver.world.terrain(evil.y, evil.x, "corridor", 0);
+        driver.world.terrain(neutral.y, neutral.x, "corridor", 0);
+        driver.world.monster("black_orc", evil.y, evil.x, 20, 0);
+        driver.world.monster("giant_white_centipede", neutral.y, neutral.x, 20, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const auto &evil_tile = dg.floor[evil.y][evil.x];
+        const auto &neutral_tile = dg.floor[neutral.y][neutral.x];
+        CHECK(!monsters[evil_tile.creature_id].lit && !monsters[neutral_tile.creature_id].lit);
+
+        CHECK(spellDetectEvil());
+        CHECK(messageContains(driver, "You sense the presence of evil!"));
+        CHECK(!monsters[evil_tile.creature_id].lit && !monsters[neutral_tile.creature_id].lit);
+        CHECK(!evil_tile.permanent_light && !neutral_tile.permanent_light);
+        dungeonDeleteMonster(evil_tile.creature_id);
+        CHECK(!spellDetectEvil());
+        return true;
+    }
     if (name == "spells-recharge-and-area") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)
