@@ -470,3 +470,22 @@ mission active. The current evidence establishes progress toward it.
   and already confused targets, distinguish innate resistance from a
   level-based save, and verify drain life against living and undead
   creatures.
+
+### Eighth coverage batch
+
+- Confusion now has checks for applying and extending the effect,
+  waking a monster that saves against it, and preserving sleep on an
+  innately immune monster. The test also verifies the recall entry for
+  innate immunity and a miss at a blocking wall.
+- Drain life checks exact damage and lethal removal on a living
+  target, immunity and recall on an undead target, and a blocked cast.
+  The fire-bolt case checks quarter damage and recall against a
+  fire-resistant dragon, then verifies a lethal strike while blind.
+- All 850 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  Fresh Linux GCC coverage reached 15,469 of 15,834 lines (97.69%).
+  The report in `/tmp/umoria-audit-batch8/` records 14 newly executed
+  lines in `spells.cpp`.
+- There are 365 lines left, led by inventory UI (52), spells (42),
+  monsters (42), stores (33), and recall (24). Next, equip an unknown
+  cursed weapon, split a stack when equipping a torch, and swap
+  primary and auxiliary weapons from the equipment display.
