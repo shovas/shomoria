@@ -901,6 +901,10 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         py.equipment_count += 1;
         py.pack.weight += py.inventory[PlayerEquipment::Light].weight;
 
+        // Experience drain recalculates HP from the level table during combat.
+        for (auto &base_hp : py.base_hp_levels)
+            base_hp = 29000;
+
         // Place first creature matching each attack type 1..24 and description 1..19
         for (int pass = 0; pass < 2; ++pass) {
             int max_val = (pass == 0) ? 24 : 19;
@@ -933,7 +937,6 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
                 monsters[mid].lit = true;
                 int nturns = (pass == 1 && target == 19) ? 60 : ((pass == 1 && target >= 15) ? 25 : 12);
                 for (int t = 0; t < nturns; ++t) {
-                    game.character_is_dead = false;
                     if (dg.floor[py.pos.y][py.pos.x + 1].creature_id != (uint8_t) mid) {
                         dg.floor[monsters[mid].pos.y][monsters[mid].pos.x].creature_id = 0;
                         monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 1};
@@ -960,9 +963,7 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
                         obj.items_count = 1;
                         (void) inventoryCarryItem(obj);
                     }
-                    (void) driver.stepTurn();
-                    if (game.character_is_dead)
-                        break;
+                    CHECK(driver.stepTurn() == DungeonStep::TurnCompleted);
                 }
             }
         }

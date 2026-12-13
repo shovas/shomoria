@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "memory_terminal.h"
+#include <cstring>
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
@@ -86,6 +87,22 @@ bool MemoryTerminal::inputReady() {
     return !pushed_back.empty() || (!inputs.empty() && inputs.front().turn <= current_turn);
 }
 TerminalInput MemoryTerminal::read(int timeout_ms) {
+    const char *marker = " -more";
+    int marker_length = static_cast<int>(std::strlen(marker));
+    if (auto_paginate && timeout_ms < 0 && position.y == 0 && position.x >= marker_length) {
+        // The fixed-width UI can clip the final hyphen in column 79.
+        int end = position.x;
+        if (cell(0, end - 1).glyph == '-')
+            --end;
+        int start = end - marker_length;
+        int matched = 0;
+        while (start >= 0 && matched < marker_length && cell(0, start + matched).glyph == marker[matched])
+            ++matched;
+        if (matched == marker_length) {
+            trace.push_back("acknowledge -more-");
+            return {TerminalInputKind::Key, ' '};
+        }
+    }
     if (!pushed_back.empty()) {
         unsigned char key = pushed_back.front();
         pushed_back.pop_front();

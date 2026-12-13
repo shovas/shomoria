@@ -103,10 +103,29 @@ DungeonStep GameDriver::step() {
     terminal.trace.push_back("step turn=" + std::to_string(dg.game_turn) + " result=" + stepName(result) + " player=" + std::to_string(py.pos.y) + "," + std::to_string(py.pos.x));
     return result;
 }
-DungeonStep GameDriver::stepTurn(const std::string &action, int flush_spaces) {
-    std::string pad(static_cast<size_t>(std::max(0, flush_spaces)), ' ');
-    keys(pad + action + pad);
-    return step();
+DungeonStep GameDriver::stepTurn(const std::string &action) {
+    if (exited)
+        return DungeonStep::Exited;
+    if (terminal.inputReady())
+        throw std::runtime_error("Turn action requires an empty command queue");
+
+    keys(action.empty() ? (config::options::use_roguelike_keys ? "." : "5") : action);
+    terminal.autoPaginate(true);
+    try {
+        DungeonStep result = step();
+        terminal.autoPaginate(false);
+        // Forced turns (such as paralysis) can complete without reading the
+        // default rest command. Discard that fallback before the next turn.
+        if (action.empty() && terminal.inputReady())
+            (void) terminal.read(0);
+        if (result == DungeonStep::ActionCompleted || result == DungeonStep::NeedsInput ||
+            (result == DungeonStep::TurnCompleted && terminal.inputReady()))
+            throw std::runtime_error("Turn action did not complete and consume its input");
+        return result;
+    } catch (...) {
+        terminal.autoPaginate(false);
+        throw;
+    }
 }
 DungeonStep GameDriver::advance(int max_steps, bool until_stopped) {
     if (max_steps < 1)

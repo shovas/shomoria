@@ -1495,23 +1495,25 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
                 (void) driver.step();
             }
         }
+        driver.terminal.clearInput();
         // Step a few turns so adjacent evil monster tests Glyph of Warding
         for (int t = 0; t < 5; ++t) {
             py.misc.current_hp = py.misc.max_hp;
             (void) driver.stepTurn();
         }
-        // Test blind/confused/low-mana priest prayer refusal branches
+        // Test blind/confused/low-mana priest prayer refusal branches.
+        py.flags.paralysis = 0;
         py.flags.blind = 5;
-        driver.keys("p ");
-        (void) driver.step();
+        driver.keys("p");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
         py.flags.blind = 0;
         py.flags.confused = 5;
-        driver.keys("p ");
-        (void) driver.step();
+        driver.keys("p");
+        CHECK(driver.step() == DungeonStep::ActionCompleted);
         py.flags.confused = 0;
         py.misc.current_mana = 0;
-        driver.keys(std::string("p") + findPrayerBook(0) + "*z\x1b" + "p" + findPrayerBook(0) + "a ");
-        (void) driver.step();
+        driver.keys(std::string("p") + findPrayerBook(0) + "ay ");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
         CHECK(!game.character_is_dead);
         return true;
     }

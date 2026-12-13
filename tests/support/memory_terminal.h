@@ -16,6 +16,7 @@ class MemoryTerminal : public TerminalBackend {
     std::deque<ScheduledInput> interrupts;
     std::deque<unsigned char> pushed_back;
     bool color;
+    bool auto_paginate = false;
     int current_turn = 0;
     int index(int y, int x) const;
 
@@ -52,6 +53,9 @@ class MemoryTerminal : public TerminalBackend {
         pushed_back.push_front(key);
     }
     bool inputReady() override;
+    void autoPaginate(bool enabled) {
+        auto_paginate = enabled;
+    }
     TerminalInput pollInterrupt(int microseconds) override;
     void exitGame() override {
         throw TerminalExit{};

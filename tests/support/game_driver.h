@@ -40,8 +40,8 @@ class GameDriver {
     void run(int direction);
     void scheduleInterrupt(int after_turns);
     DungeonStep step();
-    /// Queue `action` (default `"5"` to rest one turn) surrounded by `--More--`-flushing spaces, then step.
-    DungeonStep stepTurn(const std::string &action = "5", int flush_spaces = 6);
+    /// Execute one turn, defaulting to rest in the active keymap. Acknowledge pagination only.
+    DungeonStep stepTurn(const std::string &action = {});
     DungeonStep advance(int max_steps, bool until_stopped = false);
     GameSnapshot snapshot() const;
     std::string stateJson() const;

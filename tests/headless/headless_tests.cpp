@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <fstream>
 #include "game_driver.h"
+#include <algorithm>
 #include "game_invariants.h"
 #include "check.h"
 #include <iterator>
@@ -37,6 +38,21 @@ static void test(const std::string &name) {
     GameDriver driver(name != "monochrome");
     driver.load("fixtures/corridor.txt");
     auto start = driver.snapshot();
+    if (name == "turn-action") {
+        driver.world.option("random_monsters", 0);
+        CHECK(driver.stepTurn("6") == DungeonStep::TurnCompleted);
+        CHECK(py.pos.x == 22);
+        config::options::use_roguelike_keys = true;
+        py.flags.fast = 1;
+        printMessage("A pending message long enough to require pagination on the next status change.");
+        int turn = dg.game_turn;
+        CHECK(driver.stepTurn() == DungeonStep::TurnCompleted);
+        CHECK(dg.game_turn == turn + 1);
+        CHECK(std::find(driver.terminal.trace.begin(), driver.terminal.trace.end(),
+                        "acknowledge -more-") != driver.terminal.trace.end());
+        CHECK(!driver.terminal.inputReady());
+        return;
+    }
     if (name == "color" || name == "monochrome") {
         CHECK(!messageContains(driver, "message that is not present"));
         auto checkPlayer = [&](int y, int x) {
