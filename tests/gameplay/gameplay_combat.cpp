@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gameplay_common.h"
+#include <sstream>
 
 bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t start) {
     (void) driver;
@@ -620,6 +621,55 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(dropped_gold > 0);
         return true;
     }
+    if (name == "recall-awareness-and-treasure") {
+        auto recall = [&](int creature_id) {
+            clearScreen();
+            driver.keys(" ");
+            CHECK(memoryRecall(creature_id) == ' ');
+            std::istringstream screen(driver.terminal.screenText());
+            std::string text, word;
+            while (screen >> word)
+                text += word + ' ';
+            return text;
+        };
+        const struct {
+            const char *creature;
+            const char *awareness;
+        } cases[] = {
+            {"mean_looking_mercenary", "prefers to ignore"},
+            {"squint_eyed_rogue", "pays very little attention to"},
+            {"giant_black_ant", "pays little attention to"},
+            {"mangy_looking_leper", "tends to overlook"},
+            {"giant_yellow_centipede", "takes quite a while to see"},
+            {"metallic_blue_centipede", "takes a while to see"},
+            {"filthy_street_urchin", "takes quite a while to see"},
+            {"novice_warrior", "is observant of"},
+            {"copperhead_snake", "is vigilant for"},
+            {"blubbering_idiot", "is ever vigilant for"},
+        };
+        for (const auto &test : cases) {
+            const int id = WorldBuilder::creatureId(test.creature);
+            creature_recall[id] = Recall_t{};
+            creature_recall[id].wake = 255;
+            if (creatures_list[id].sleep_counter == 0)
+                creature_recall[id].kills = 10;
+            const auto description = recall(id);
+            if (description.find(test.awareness) == std::string::npos)
+                throw std::runtime_error(std::string(test.creature) + ": " + description);
+        }
+
+        const int rogue = WorldBuilder::creatureId("squint_eyed_rogue");
+        auto &memory = creature_recall[rogue];
+        const auto quantity = 1u << config::monsters::move::CM_TR_SHIFT;
+        memory.movement = config::monsters::move::CM_CARRY_OBJ | quantity;
+        CHECK(recall(rogue).find("carry an object.") != std::string::npos);
+        memory.movement = config::monsters::move::CM_CARRY_GOLD | quantity;
+        CHECK(recall(rogue).find("carry treasure.") != std::string::npos);
+        memory.movement = config::monsters::move::CM_CARRY_GOLD | (2 * quantity);
+        CHECK(recall(rogue).find("carry one or two treasures.") != std::string::npos);
+        CHECK(!driver.terminal.inputReady());
+        return true;
+    }
     if (name == "recall-display") {
         driver.world.option("random_monsters", 0);
         driver.world.player("level", 1);
@@ -1036,6 +1086,58 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
             }
         }
         CHECK(!game.character_is_dead);
+        return true;
+    }
+    if (name == "monster-sight-and-recall") {
+        const Coord_t invisible{start.y, start.x + 2};
+        const Coord_t warm{start.y, start.x + 4};
+        driver.world.monster("clear_icky_thing", invisible.y, invisible.x, 20, 0);
+        driver.world.terrain(warm.y, warm.x, "dark_floor", 0);
+        driver.world.monster("kobold", warm.y, warm.x, 20, 0);
+        driver.finalizeFixture();
+        const int invisible_id = dg.floor[invisible.y][invisible.x].creature_id;
+        const int warm_id = dg.floor[warm.y][warm.x].creature_id;
+
+        monsterUpdateVisibility(invisible_id);
+        monsterUpdateVisibility(warm_id);
+        CHECK(!monsters[invisible_id].lit && !monsters[warm_id].lit);
+
+        py.flags.see_invisible = true;
+        py.flags.see_infra = 5;
+        monsterUpdateVisibility(invisible_id);
+        monsterUpdateVisibility(warm_id);
+        CHECK(monsters[invisible_id].lit && monsters[warm_id].lit);
+        CHECK((creature_recall[monsters[invisible_id].creature_id].movement & config::monsters::move::CM_INVISIBLE) != 0);
+        CHECK((creature_recall[monsters[warm_id].creature_id].defenses & config::monsters::defense::CD_INFRA) != 0);
+
+        py.flags.status |= config::player::status::PY_BLIND;
+        monsterUpdateVisibility(invisible_id);
+        monsterUpdateVisibility(warm_id);
+        CHECK(!monsters[invisible_id].lit && !monsters[warm_id].lit);
+        return true;
+    }
+    if (name == "monster-trapped-in-rock-survives" || name == "monster-trapped-in-rock-dies") {
+        const bool survives = name == "monster-trapped-in-rock-survives";
+        const Coord_t target{start.y - 2, start.x};
+        driver.world.terrain(target.y, target.x, "floor", 1);
+        driver.world.monster("giant_white_centipede", target.y, target.x, survives ? 100 : 1, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &tile = dg.floor[target.y][target.x];
+        tile.feature_id = TILE_GRANITE_WALL;
+        monsters[tile.creature_id].speed = 1;
+
+        setRandomSeed(70);
+        updateMonsters(true);
+        if (survives) {
+            CHECK(tile.creature_id > 1 && tile.feature_id <= MAX_OPEN_SPACE);
+            CHECK(monsters[tile.creature_id].hp < 100);
+            CHECK(messageContains(driver, "digs itself out"));
+        } else {
+            CHECK(tile.creature_id == 0 && tile.feature_id == TILE_GRANITE_WALL);
+            CHECK(messageContains(driver, "scream muffled by rock"));
+        }
+        checkGameInvariants();
         return true;
     }
     if (name == "monster-door-bash-ext") {
