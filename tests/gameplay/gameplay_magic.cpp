@@ -1409,11 +1409,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
 
             CHECK(driver.step() == DungeonStep::NeedsInput);
             const int spell = spell_ids[book];
-            uint32_t seed = 42;
-            setRandomSeed(seed);
-            while (randomNumber(100) < spellChanceOfSuccess(spell))
-                setRandomSeed(++seed);
-            setRandomSeed(seed);
+            // Seed 70 gives a successful first roll even at the failure cap.
+            setRandomSeed(70);
 
             const int mana_before = py.misc.current_mana;
             const uint32_t worked = py.flags.spells_worked;
