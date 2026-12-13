@@ -2332,6 +2332,42 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(py.misc.current_hp <= py.misc.max_hp);
         return true;
     }
+    if (name == "ui-inventory-picker-input") {
+        driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        itemReplaceInscription(py.inventory[0], "7");
+        int selected = -1;
+
+        // Acknowledge the empty Equipment menu, then reject an invalid digit
+        // before selecting the ration by its inscription.
+        driver.keys("/67");
+        CHECK(inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE,
+                                         CNIL, "Choose a carried item."));
+        CHECK(selected == 0 && py.inventory[selected].id == WorldBuilder::itemId("ration"));
+        CHECK(messageContains(driver, "Choose a carried item."));
+        CHECK(!driver.terminal.inputReady());
+
+        game.player_free_turn = false;
+        driver.keys("An");
+        CHECK(!inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE, CNIL, CNIL));
+        CHECK(game.player_free_turn && py.pack.unique_items == 1);
+        CHECK(!driver.terminal.inputReady());
+
+        inventoryDestroyItem(0);
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), wielded);
+        py.equipment_count = 1;
+        py.pack.weight += wielded.weight;
+        // The empty-pack notice stays on screen until the next selection.
+        driver.terminal.autoPaginate(false);
+        driver.keys("*/ a");
+        CHECK(inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE, CNIL, CNIL));
+        CHECK(selected == PlayerEquipment::Wield && py.pack.unique_items == 0);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "ui-inventory-select-across-menus") {
         driver.world.inventory("ration", 1, 1);
         driver.world.inventory("healing_potion", 1, 1);

@@ -1130,6 +1130,32 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "monster-glyph-blocks-and-breaks") {
+        const int attacker = addCombatant(driver, "green_mold", 40, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        auto &player_tile = dg.floor[start.y][start.x];
+        const Coord_t attacker_pos = monsters[attacker].pos;
+        spellWardingGlyph();
+        const int glyph = player_tile.treasure_id;
+        CHECK(glyph != 0 && game.treasure.list[glyph].id == config::dungeon::objects::OBJ_SCARE_MON);
+        const int hp = py.misc.current_hp;
+
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(player_tile.treasure_id == glyph && py.misc.current_hp == hp);
+        CHECK(dg.floor[attacker_pos.y][attacker_pos.x].creature_id == attacker);
+
+        // The first protection roll at this seed is below the mold's level.
+        setRandomSeed(771);
+        updateMonsters(true);
+        CHECK(player_tile.treasure_id == 0 && py.misc.current_hp < hp);
+        CHECK(messageContains(driver, "The rune of protection is broken!"));
+        CHECK(dg.floor[attacker_pos.y][attacker_pos.x].creature_id == attacker);
+        checkGameInvariants();
+        return true;
+    }
     if (name == "monster-confusing-hands-hit" || name == "monster-confusing-hands-resisted") {
         const bool resisted = name == "monster-confusing-hands-resisted";
         const int monster = addCombatant(driver, resisted ? "skeleton_orc" : "kobold", 40, 0);

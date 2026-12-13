@@ -131,6 +131,8 @@ add_headless_test(gameplay.cast-mage-book-3 umoria_gameplay_tests cast-mage-book
 add_headless_test(gameplay.cast-mage-book-4 umoria_gameplay_tests cast-mage-book-4)
 add_headless_test(gameplay.monster-multiply-eats-processed-prey umoria_gameplay_tests monster-multiply-eats-processed-prey)
 add_headless_test(gameplay.monster-multiply-eats-pending-prey umoria_gameplay_tests monster-multiply-eats-pending-prey)
+add_headless_test(gameplay.monster-glyph-blocks-and-breaks umoria_gameplay_tests monster-glyph-blocks-and-breaks)
+set_tests_properties(gameplay.monster-glyph-blocks-and-breaks PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.monster-confusing-hands-hit umoria_gameplay_tests monster-confusing-hands-hit)
 add_headless_test(gameplay.monster-confusing-hands-resisted umoria_gameplay_tests monster-confusing-hands-resisted)
 set_tests_properties(
@@ -242,6 +244,8 @@ add_headless_test(gameplay.store-sell-caps umoria_gameplay_tests store-sell-caps
 add_headless_test(gameplay.store-all-shops-sell umoria_gameplay_tests store-all-shops-sell)
 add_headless_test(gameplay.ui-inventory-select-across-menus umoria_gameplay_tests ui-inventory-select-across-menus)
 set_tests_properties(gameplay.ui-inventory-select-across-menus PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.ui-inventory-picker-input umoria_gameplay_tests ui-inventory-picker-input)
+set_tests_properties(gameplay.ui-inventory-picker-input PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-flip-empty umoria_gameplay_tests ui-inventory-flip-empty)
 add_headless_test(gameplay.throw-crossbows umoria_gameplay_tests throw-crossbows)
 add_headless_test(gameplay.book-extra-spells umoria_gameplay_tests book-extra-spells)
