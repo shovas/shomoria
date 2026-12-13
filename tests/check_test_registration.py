@@ -66,21 +66,33 @@ def main() -> int:
     if missing_from_cpp:
         errors.append(f"Registered gameplay scenarios not found in gameplay_*.cpp: {missing_from_cpp}")
 
-    # Check headless, builder, invariant, unit lists
-    for label, pattern, cpp_file in [
-        ("unit", r"set\(unit_scenarios\s+([^\)]+)\)", ROOT / "unit/unit_tests.cpp"),
-        ("builder", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(builder\.", ROOT / "headless/builder_tests.cpp"),
-        ("invariant", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(invariant\.", ROOT / "headless/invariant_tests.cpp"),
-        ("soak", r"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\(soak\.", ROOT / "soak/soak_tests.cpp"),
+    # Dispatchers in these suites use literal scenario names. The platform
+    # conditional unit append is part of the complete registration set.
+    for label, cpp_file in [
+        ("unit", "unit/unit_tests.cpp"),
+        ("headless", "headless/headless_tests.cpp"),
+        ("builder", "headless/builder_tests.cpp"),
+        ("invariant", "headless/invariant_tests.cpp"),
+        ("soak", "soak/soak_tests.cpp"),
     ]:
-        m = re.search(pattern, cmake_text, re.S)
-        if not m:
+        if label == "unit":
+            groups = re.findall(r"(?:set\(unit_scenarios|list\(APPEND unit_scenarios)\s+([^)]+)\)", cmake_text)
+        else:
+            groups = re.findall(
+                rf"foreach\s*\(scenario\s+([^)]+)\)\s+add_headless_test\({label}\.",
+                cmake_text,
+            )
+        registered = [name for group in groups for name in group.split()]
+        if not registered:
             errors.append(f"Could not find {label} scenario list in tests/CMakeLists.txt")
             continue
-        cpp_text = cpp_file.read_text(encoding="utf-8")
-        for sc in m.group(1).split():
-            if f'"{sc}"' not in cpp_text:
-                errors.append(f"Registered {label}.{sc} missing from {cpp_file.name}")
+        if len(registered) != len(set(registered)):
+            errors.append(f"Duplicate {label} scenario registration")
+        implemented = set(re.findall(r'name\s*==\s*"([^"]+)"', (ROOT / cpp_file).read_text(encoding="utf-8")))
+        for name in sorted(set(registered) - implemented):
+            errors.append(f"Registered {label}.{name} missing from {cpp_file}")
+        for name in sorted(implemented - set(registered)):
+            errors.append(f"Implemented {label}.{name} missing from CMakeLists.txt")
 
     if errors:
         for err in errors:

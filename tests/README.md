@@ -149,9 +149,9 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
   plus `gameplay_common.*` and `gameplay_main.cpp`) covering command-driven play,
   spells, combat, monster recall/AI, stores, and save compatibility.
 - `soak/`: deterministic seeded random-play soak tests (`soak.warrior-1500`, `soak.mage-1500`,
-  `soak.priest-1500`, `soak.rogue-1500`) checking `checkGameInvariants()` on every turn.
-- `meta.test-registration`: `check_test_registration.py` verifies 1:1 parity
-  between CMake scenario registrations and C++ implementations.
+  `soak.priest-1500`, `soak.rogue-1500`) require 1,500 dispatched commands and check invariants throughout.
+- `meta.test-registration`: `check_test_registration.py` checks registration parity
+  for literal scenario names in the CMake registrations and C++ dispatchers.
 - `generation/`: seeded production dungeon generation, boundaries, staircase
   reachability, entity invariants across a fixed seed corpus, and portable FNV-1a
   world-generation golden hashes (`generation.golden-hashes` vs `fixtures/generation_hashes.txt`).

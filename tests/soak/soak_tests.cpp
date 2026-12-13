@@ -37,8 +37,17 @@ class SoakTerminal : public MemoryTerminal {
         return prompt_replies;
     }
 
-    void queueNextCommand() {
-        switch (nextInt(16)) {
+    void queueNextCommand(int book, bool first_command) {
+        if (book >= 0 && (first_command || nextInt(5) == 0) &&
+            !py.flags.blind && !py.flags.confused && !playerNoLight() && py.misc.current_mana > 2) {
+            for (int slot = 0; slot < py.pack.unique_items; ++slot) {
+                if (py.inventory[slot].id == book) {
+                    keys({py.misc.class_id == 1 ? 'm' : 'p', static_cast<char>('a' + slot), 'a'});
+                    return;
+                }
+            }
+        }
+        switch (nextInt(17)) {
             case 0:
             case 1:
             case 2:
@@ -121,8 +130,8 @@ void runSoak(uint32_t seed, uint8_t class_id, int command_budget) {
     TerminalBackend *previous = &terminalBackend();
     setTerminalBackend(&terminal);
     try {
-        seedsInitialize(seed);
         loadWorld("fixtures/corridor.txt");
+        seedsInitialize(seed);
         initializeDungeonAllocationTables();
         storeInitializeOwners();
         playerInitializeBaseExperienceLevels();
@@ -151,9 +160,19 @@ void runSoak(uint32_t seed, uint8_t class_id, int command_budget) {
         builder.inventory("healing_potion", 3, 1);
         builder.inventory("dagger", 1, 1);
 
+        const int book = class_id == 1 ? 318 : class_id == 2 ? 322 : -1;
+        if (book >= 0) {
+            Inventory_t item{};
+            inventoryItemCopyTo(book, item);
+            int slot = inventoryCarryItem(item);
+            CHECK(slot >= 0 && slot < py.pack.unique_items);
+            py.flags.spells_learnt = 1u;
+        }
+
         dg.current_level = 1;
         dg.game_turn = 100;
         generateCave();
+        dg.floor[py.pos.y][py.pos.x].permanent_light = true;
 
         DungeonSession session;
         initializeDungeonSession(session);
@@ -161,21 +180,32 @@ void runSoak(uint32_t seed, uint8_t class_id, int command_budget) {
 
         int commands = 0;
         int level_changes = 0;
+        int turns = 0;
+        bool command_pending = false;
         while (commands < command_budget && !game.character_is_dead) {
             DungeonStep step = advanceDungeonSession(session, false);
             checkGameInvariants();
             if (step == DungeonStep::NeedsInput) {
-                terminal.queueNextCommand();
+                CHECK(!command_pending);
+                terminal.queueNextCommand(book, commands == 0);
+                command_pending = true;
+                continue;
+            }
+            if (step == DungeonStep::Exited)
+                break;
+            if (command_pending) {
                 ++commands;
-            } else if (step == DungeonStep::LevelChanged) {
+                command_pending = false;
+            }
+            if (step == DungeonStep::TurnCompleted)
+                ++turns;
+            if (step == DungeonStep::LevelChanged) {
                 ++level_changes;
                 if (dg.current_level > 10)
                     dg.current_level = 1;
                 generateCave();
                 initializeDungeonSession(session);
                 checkGameInvariants();
-            } else if (step == DungeonStep::Exited) {
-                break;
             }
             if (py.misc.current_hp < 100 && !game.character_is_dead) {
                 py.misc.current_hp = py.misc.max_hp;
@@ -184,10 +214,14 @@ void runSoak(uint32_t seed, uint8_t class_id, int command_budget) {
                 py.flags.food = 5000;
             }
         }
-        CHECK(commands >= 300);
-        CHECK(level_changes >= 0);
-        CHECK(dg.game_turn > 100);
-        CHECK(terminal.totalPromptReplies() >= 0);
+        std::cout << "soak seed=" << seed << " commands=" << commands << " turns=" << turns
+                  << " level_changes=" << level_changes << " prompt_replies=" << terminal.totalPromptReplies()
+                  << " dead=" << game.character_is_dead << '\n';
+        CHECK(commands == command_budget);
+        CHECK(turns > 0);
+        CHECK(!game.character_is_dead);
+        if (book >= 0)
+            CHECK(py.flags.spells_worked & 1u);
     } catch (...) {
         setTerminalBackend(previous);
         throw;
