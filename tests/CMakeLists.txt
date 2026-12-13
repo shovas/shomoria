@@ -356,6 +356,15 @@ if (UNIX AND UMORIA_PTY_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --expect "${umoria_version}" -- "$<TARGET_FILE:umoria>" -n -r -w -s 42 -v)
+    add_test(NAME cli.seed-omitted COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --send-on "press any key to continue ]" " "
+        --send-on "Choose a race" a --send-on "m) Male" m
+        --send-on "to accept characteristics" [[\x1b]] --send-on "a) Warrior" a
+        --send-on "Enter your player's name" [[Seed Check\n]]
+        --send-on "press any key to continue, or Q" Q
+        --forbid "Game seed must be a decimal number" -- "$<TARGET_FILE:umoria>" -s)
     add_test(NAME cli.seed-negative-number COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -394,5 +403,5 @@ if (UNIX AND UMORIA_PTY_TESTS)
         --check-saves "$<TARGET_FILE:umoria_gameplay_tests>"
         --failure-dir "${CMAKE_CURRENT_BINARY_DIR}/work")
     set_tests_properties(cli.lifecycle PROPERTIES LABELS "terminal;cli" TIMEOUT 40)
-    set_tests_properties(cli.version cli.help cli.options cli.seed-negative-number cli.invalid-seed cli.seed-out-of-range cli.seed-overflow cli.score-open-failure cli.scores PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
+    set_tests_properties(cli.version cli.help cli.options cli.seed-omitted cli.seed-negative-number cli.invalid-seed cli.seed-out-of-range cli.seed-overflow cli.score-open-failure cli.scores PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
 endif ()

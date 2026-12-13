@@ -28,10 +28,10 @@ parser.add_argument('--split-input', action='store_true')
 parser.add_argument('--interrupt-input', action='store_true')
 parser.add_argument('--send-on', nargs=2, action='append', default=[], metavar=('MARKER', 'KEYS'),
                     help='Send text (with Python byte escapes) after matching fresh terminal output')
-parser.add_argument('--save-input', type=Path, help='Stage this save as game.sav')
+parser.add_argument('--save-input', type=Path, help='Stage this save under --save-name')
 parser.add_argument('--save-output', help='Export the generated save after a successful run')
 parser.add_argument('--keep-failed-save', action='store_true', help='Also export an existing save when the PTY checks fail')
-parser.add_argument('--save-name', default='roundtrip.sav', choices=('roundtrip.sav', 'game.sav'))
+parser.add_argument('--save-name', default='roundtrip.sav', choices=('roundtrip.sav', 'game.sav', 'lifecycle.sav'))
 parser.add_argument('--omit-score-file', action='store_true', help='Do not copy scores.dat into the isolated run directory')
 parser.add_argument('--empty-score-file', action='store_true', help='Create an empty score file for the child')
 parser.add_argument('--env', action='append', default=[], help='Set an environment variable for the child (NAME=VALUE)')
@@ -56,8 +56,9 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
             shutil.copy2(resources / 'scores.dat', Path(work) / 'scores.dat')
     if args.empty_score_file:
         (Path(work) / 'scores.dat').write_bytes(b'')
+    save_path = Path(work) / args.save_name
     if args.save_input:
-        shutil.copy2(args.save_input, Path(work) / 'game.sav')
+        shutil.copy2(args.save_input, save_path)
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', args.rows, args.columns, 0, 0))
     env = dict(os.environ, TERM=args.term, LINES=str(args.rows), COLUMNS=str(args.columns), HOME=work, LC_ALL='C', TZ='UTC')
@@ -133,7 +134,6 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
         failures.append('split-input readiness marker never appeared')
     if args.interrupt_input and not interrupt_sent:
         failures.append('interrupt-input readiness marker never appeared')
-    save_path = Path(work) / args.save_name
     if failures:
         if args.keep_failed_save and args.save_output and save_path.is_file():
             shutil.copyfile(save_path, args.save_output)

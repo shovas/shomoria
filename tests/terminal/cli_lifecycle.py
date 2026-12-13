@@ -19,15 +19,16 @@ def main():
     parser.add_argument('--export-resumed-save', type=Path)
     args = parser.parse_args()
     game = args.game.resolve()
+    save_name = 'lifecycle.sav'
     runner = [sys.executable, str(HERE / 'run_pty.py'), '--resources', str(game.parent),
-              '--fixtures', str(HERE.parent / 'fixtures'), '--save-name', 'game.sav',
+              '--fixtures', str(HERE.parent / 'fixtures'), '--save-name', save_name,
               '--expect', 'Saving game...', '--forbid', 'Please try again without that save file.']
     if args.failure_dir:
         runner.append('--keep-failed-save')
 
     def run(stages, *options):
         inputs = [arg for marker, keys in stages for arg in ('--send-on', marker, keys)]
-        subprocess.run([*runner, *inputs, *options, '--', str(game), '-s', '123'], check=True)
+        subprocess.run([*runner, *inputs, *options, '--', str(game), '-s', '123', save_name], check=True)
 
     splash = ('press any key to continue ]', ' ')
     save = [('Press ? for help', r' 65\x18'), ('more-', ' '), splash]
