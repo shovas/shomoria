@@ -129,6 +129,13 @@ add_headless_test(gameplay.cast-mage-book-1 umoria_gameplay_tests cast-mage-book
 add_headless_test(gameplay.cast-mage-book-2 umoria_gameplay_tests cast-mage-book-2)
 add_headless_test(gameplay.cast-mage-book-3 umoria_gameplay_tests cast-mage-book-3)
 add_headless_test(gameplay.cast-mage-book-4 umoria_gameplay_tests cast-mage-book-4)
+add_headless_test(gameplay.monster-multiply-eats-processed-prey umoria_gameplay_tests monster-multiply-eats-processed-prey)
+add_headless_test(gameplay.monster-multiply-eats-pending-prey umoria_gameplay_tests monster-multiply-eats-pending-prey)
+add_headless_test(gameplay.monster-confusing-hands-hit umoria_gameplay_tests monster-confusing-hands-hit)
+add_headless_test(gameplay.monster-confusing-hands-resisted umoria_gameplay_tests monster-confusing-hands-resisted)
+set_tests_properties(
+    gameplay.monster-multiply-eats-processed-prey gameplay.monster-multiply-eats-pending-prey gameplay.monster-confusing-hands-hit gameplay.monster-confusing-hands-resisted
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.monster-sight-and-recall umoria_gameplay_tests monster-sight-and-recall)
 add_headless_test(gameplay.monster-trapped-in-rock-survives umoria_gameplay_tests monster-trapped-in-rock-survives)
 add_headless_test(gameplay.monster-trapped-in-rock-dies umoria_gameplay_tests monster-trapped-in-rock-dies)
@@ -180,6 +187,17 @@ add_headless_test(gameplay.spell-detect-evil-in-darkness umoria_gameplay_tests s
 set_tests_properties(gameplay.spell-stat-drain-sustains gameplay.spell-detect-evil-in-darkness
     PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
+add_headless_test(gameplay.ui-inventory-ring-hand-confirm umoria_gameplay_tests ui-inventory-ring-hand-confirm)
+add_headless_test(gameplay.ui-inventory-ring-hand-cancel umoria_gameplay_tests ui-inventory-ring-hand-cancel)
+add_headless_test(gameplay.ui-inventory-ring-hand-left umoria_gameplay_tests ui-inventory-ring-hand-left)
+add_headless_test(gameplay.ui-inventory-drop-by-inscription umoria_gameplay_tests ui-inventory-drop-by-inscription)
+add_headless_test(gameplay.ui-inventory-switch-to-equipment-drop umoria_gameplay_tests ui-inventory-switch-to-equipment-drop)
+set_tests_properties(gameplay.ui-inventory-ring-hand-confirm gameplay.ui-inventory-ring-hand-cancel gameplay.ui-inventory-ring-hand-left
+    gameplay.ui-inventory-drop-by-inscription gameplay.ui-inventory-switch-to-equipment-drop PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.ui-inventory-interrupted-menu umoria_gameplay_tests ui-inventory-interrupted-menu)
+set_tests_properties(
+    gameplay.ui-inventory-interrupted-menu
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-full-pack umoria_gameplay_tests ui-inventory-full-pack)
 add_headless_test(gameplay.item-description-chests-and-charges umoria_gameplay_tests item-description-chests-and-charges)
 add_headless_test(gameplay.throw-corpus-effects umoria_gameplay_tests throw-corpus-effects)

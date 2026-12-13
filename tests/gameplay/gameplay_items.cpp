@@ -1989,6 +1989,118 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(driver.terminal.trace.size() > 0);
         return true;
     }
+    if (name == "ui-inventory-ring-hand-confirm" || name == "ui-inventory-ring-hand-cancel" ||
+        name == "ui-inventory-ring-hand-left") {
+        driver.world.inventory("item:142", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &left = py.inventory[PlayerEquipment::Left];
+        auto &right = py.inventory[PlayerEquipment::Right];
+        inventoryItemCopyTo(140, left);
+        inventoryItemCopyTo(141, right);
+        py.equipment_count = 2;
+        py.pack.weight += left.weight + right.weight;
+        const int weight = py.pack.weight;
+
+        if (name == "ui-inventory-ring-hand-confirm")
+            driver.keys("aLnRy");
+        else if (name == "ui-inventory-ring-hand-cancel")
+            driver.keys(std::string("a") + ESCAPE + ESCAPE);
+        else
+            driver.keys("al");
+        inventoryExecuteCommand('w');
+
+        CHECK(py.equipment_count == 2 && py.pack.unique_items == 1 && py.pack.weight == weight);
+        if (name == "ui-inventory-ring-hand-confirm") {
+            CHECK(left.id == 140 && right.id == 142 && py.inventory[0].id == 141);
+            CHECK(!game.player_free_turn);
+        } else if (name == "ui-inventory-ring-hand-cancel") {
+            CHECK(left.id == 140 && right.id == 141 && py.inventory[0].id == 142);
+            CHECK(game.player_free_turn);
+        } else {
+            CHECK(left.id == 142 && right.id == 141 && py.inventory[0].id == 140);
+            CHECK(!game.player_free_turn);
+        }
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-drop-by-inscription") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.inventory("dagger", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int ration = WorldBuilder::itemId("ration");
+        const int slot = py.inventory[0].id == ration ? 0 : 1;
+        CHECK(py.inventory[slot].id == ration);
+        itemReplaceInscription(py.inventory[slot], "7");
+        config::options::error_beep_sound = true;
+        const int bells = driver.terminal.bells;
+
+        driver.keys("67");
+        inventoryExecuteCommand('d');
+
+        CHECK(driver.terminal.bells == bells + 1);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == WorldBuilder::itemId("dagger"));
+        const int dropped = dg.floor[start.y][start.x].treasure_id;
+        CHECK(dropped != 0 && game.treasure.list[dropped].id == ration);
+        CHECK(std::string(game.treasure.list[dropped].inscription) == "7");
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-switch-to-equipment-drop") {
+        driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int dagger = WorldBuilder::itemId("dagger");
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(dagger, wielded);
+        py.pack.weight += wielded.weight;
+        py.equipment_count = 1;
+
+        driver.keys("d/a");
+        inventoryExecuteCommand('i');
+
+        CHECK(py.equipment_count == 0 && wielded.category_id == TV_NOTHING);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == WorldBuilder::itemId("ration"));
+        const int dropped = dg.floor[start.y][start.x].treasure_id;
+        CHECK(dropped != 0 && game.treasure.list[dropped].id == dagger);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-interrupted-menu") {
+        driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        auto interrupt_drop = [] {
+            game.doing_inventory_command = 'd';
+            game.screen.current_screen_id = Screen::Inventory;
+            screen_has_changed = true;
+        };
+        interrupt_drop();
+        driver.keys(std::string(1, ESCAPE));
+        inventoryExecuteCommand(' ');
+        CHECK(game.doing_inventory_command == 0 && py.pack.unique_items == 1);
+        CHECK(!driver.terminal.inputReady());
+
+        interrupt_drop();
+        driver.keys(std::string("n") + ESCAPE);
+        inventoryExecuteCommand('d');
+        CHECK(game.doing_inventory_command == 0 && py.pack.unique_items == 1);
+        CHECK(dg.floor[start.y][start.x].treasure_id == 0);
+        CHECK(!driver.terminal.inputReady());
+
+        interrupt_drop();
+        driver.keys("ya ");
+        inventoryExecuteCommand('d');
+        CHECK(py.pack.unique_items == 0 && !game.player_free_turn);
+        const int dropped = dg.floor[start.y][start.x].treasure_id;
+        CHECK(dropped != 0 && game.treasure.list[dropped].id == WorldBuilder::itemId("ration"));
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "ui-inventory-full-pack") {
         driver.world.option("random_monsters", 0);
         for (int i = 0; i < PlayerEquipment::Wield; ++i)

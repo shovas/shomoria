@@ -1098,6 +1098,55 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(!game.character_is_dead);
         return true;
     }
+    if (name == "monster-multiply-eats-processed-prey" || name == "monster-multiply-eats-pending-prey") {
+        const bool processed = name == "monster-multiply-eats-processed-prey";
+        const Coord_t parent{start.y, start.x + 3};
+        const Coord_t prey{start.y, start.x + 4};
+        if (processed) {
+            driver.world.monster("blubbering_icky_thing", parent.y, parent.x, 20, 0);
+            driver.world.monster("giant_white_centipede", prey.y, prey.x, 20, 0);
+        } else {
+            driver.world.monster("giant_white_centipede", prey.y, prey.x, 20, 0);
+            driver.world.monster("blubbering_icky_thing", parent.y, parent.x, 20, 0);
+        }
+        driver.finalizeFixture();
+        auto &parent_tile = dg.floor[parent.y][parent.x];
+        auto &prey_tile = dg.floor[prey.y][prey.x];
+        const int parent_id = parent_tile.creature_id;
+        const int prey_id = prey_tile.creature_id;
+        const int eater = monsters[parent_id].creature_id;
+        CHECK((parent_id < prey_id) == processed);
+
+        // The first candidate at this seed is the prey directly east.
+        setRandomSeed(15);
+        CHECK(monsterMultiply(parent, eater, parent_id));
+        CHECK(prey_tile.creature_id > 1 && monsters[prey_tile.creature_id].creature_id == eater);
+        if (!processed)
+            CHECK(monsters[prey_id].hp == -1);
+        updateMonsters(false);
+        CHECK(monsters[parent_tile.creature_id].creature_id == eater);
+        CHECK(monsters[prey_tile.creature_id].creature_id == eater);
+        CHECK(next_free_monster_id == config::monsters::MON_MIN_INDEX_ID + 2);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-confusing-hands-hit" || name == "monster-confusing-hands-resisted") {
+        const bool resisted = name == "monster-confusing-hands-resisted";
+        const int monster = addCombatant(driver, resisted ? "skeleton_orc" : "kobold", 40, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.flags.confuse_monster = true;
+        py.misc.ac = -100;
+        const int previous_hp = py.misc.current_hp;
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(py.misc.current_hp < previous_hp);
+        CHECK(!py.flags.confuse_monster);
+        CHECK((monsters[monster].confused_amount == 0) == resisted);
+        CHECK(messageContains(driver, resisted ? "unaffected" : "appears confused"));
+        checkGameInvariants();
+        return true;
+    }
     if (name == "monster-sight-and-recall") {
         const Coord_t invisible{start.y, start.x + 2};
         const Coord_t warm{start.y, start.x + 4};
