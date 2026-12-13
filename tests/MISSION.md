@@ -489,3 +489,26 @@ mission active. The current evidence establishes progress toward it.
   monsters (42), stores (33), and recall (24). Next, equip an unknown
   cursed weapon, split a stack when equipping a torch, and swap
   primary and auxiliary weapons from the equipment display.
+
+### Ninth coverage batch
+
+- Four inventory scenarios cover wielding an unknown cursed weapon,
+  splitting a stack when equipping a torch, swapping primary and
+  auxiliary weapons from the equipment display, and refusing a drop on
+  an occupied square before dropping the last equipped weapon.
+- Wielding the cursed dagger consumes the turn, leaves it unidentified
+  until the deathly-cold message, marks it as damaged, and forces a
+  zero cost. The torch keeps its fuel when the stack splits. The swap
+  exchanges slots and reports the new primary weapon. The refused drop
+  preserves the floor object and equipment, and the later drop empties
+  the wield slot.
+- All 854 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,488 of 15,834 lines (97.81%).
+  The report in `/tmp/umoria-audit-batch9/` records 19 newly executed
+  lines in `ui_inventory.cpp`.
+- There are 346 lines left, led by monsters (42), spells (42), stores
+  (33), inventory UI (33), recall (24), store inventory (22), throwing
+  (19), and UI I/O (19). Next, exercise the remaining store inventory
+  pricing branches, the heavy-crossbow throw path, and recall speed and
+  memory text.
