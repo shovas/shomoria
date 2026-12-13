@@ -8,7 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from generated_cases import FAMILIES, InvalidCandidate, action_groups, derive_properties, generate_case
+from generated_cases import FAMILIES, ROGUE, InvalidCandidate, action_groups, derive_properties, generate_case
 from generate_scenarios import save_failure
 from scenario_execution import RunResult, ScenarioExecutor, first_difference
 from scenario_format import compile_scenario
@@ -29,6 +29,27 @@ class GeneratorTests(unittest.TestCase):
             compile_scenario(document)
             self.assertTrue(document['check_replay'] and document['check_invariants'])
             self.assertFalse(document['options']['random_monsters'])
+
+    def test_movement_and_pickup_agree_across_keymaps(self):
+        keypad_to_rogue = {str(direction): key for key, direction in ROGUE.items()}
+        for index in (0, 1, 5, 6, 10, 11):
+            with self.subTest(seed=2026, index=index):
+                family, original = generate_case(2026, index)
+                translated = copy.deepcopy(original)
+                rogue = original['options']['roguelike']
+                translated['options']['roguelike'] = not rogue
+                for action in translated['actions']:
+                    if 'keys' in action:
+                        key = action['keys']
+                        action['keys'] = str(ROGUE[key]) if rogue else keypad_to_rogue[key]
+                result = EXECUTOR.run_document(original)
+                equivalent = EXECUTOR.run_document(derive_properties(translated, family))
+                self.assertEqual(result.code, 0, result.records[-1:])
+                self.assertEqual(equivalent.code, 0, equivalent.records[-1:])
+                fields = ('turn', 'player', 'player_status', 'inventory', 'objects', 'monsters', 'rng_state')
+                observed = {field: result.state[field] for field in fields}
+                expected = {field: equivalent.state[field] for field in fields}
+                self.assertIsNone(first_difference(expected, observed))
 
     def test_reductions_recompute_the_oracle(self):
         document = {'options': {'random_monsters': False}, 'actions': [{'keys': '6'}, {'step': True}, {'keys': '6'}, {'step': True}]}

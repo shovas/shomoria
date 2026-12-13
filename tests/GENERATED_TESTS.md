@@ -117,3 +117,7 @@ python3 tests/generate_scenarios.py --seed 2026 --cases 1000 --timeout 5
 Current generation intentionally excludes combat, shops, equipment changes, and
 level generation. Add a bounded model and validity rules before expanding a
 family. Add any discovered minimal regression to the regular declarative corpus.
+
+The generated validation suite also translates selected movement and pickup
+scenarios between numeric and roguelike keys. It compares their turn count,
+player state, inventory, world entities, and RNG state.

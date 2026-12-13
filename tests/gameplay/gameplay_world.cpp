@@ -873,16 +873,28 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         DungeonSession session;
         initializeDungeonSession(session);
         session.random_monsters = false;
-        py.misc.max_hp = py.misc.current_hp = 20000;
+        py.misc.max_hp = 20000;
         py.flags.food = 7500;
-        const int constitution_values[] = {0, 3, 4, 5, 6, 7, 17, 18, 94, 117};
-        for (int constitution : constitution_values) {
-            py.stats.used[PlayerAttr::A_CON] = constitution;
-            py.flags.poisoned = 2;
-            session.turn_prepared = false;
-            dg.game_turn = 1;
-            CHECK(advanceDungeonSession(session, false) == DungeonStep::NeedsInput);
-            CHECK(py.flags.poisoned == 1);
+        const struct {
+            int constitution;
+            int even_turn_damage;
+            int odd_turn_damage;
+        } cases[] = {
+            {0, 0, 0}, {3, 4, 4}, {4, 3, 3}, {5, 3, 3}, {6, 2, 2},
+            {7, 1, 1}, {17, 1, 0}, {18, 1, 0}, {94, 1, 0}, {117, 0, 1},
+        };
+        for (const auto &test : cases) {
+            py.stats.used[PlayerAttr::A_CON] = test.constitution;
+            for (int turn : {2, 3}) {
+                py.misc.current_hp = py.misc.max_hp;
+                py.flags.poisoned = 2;
+                session.turn_prepared = false;
+                dg.game_turn = turn - 1;
+                CHECK(advanceDungeonSession(session, false) == DungeonStep::NeedsInput);
+                CHECK(py.flags.poisoned == 1);
+                int damage = turn == 2 ? test.even_turn_damage : test.odd_turn_damage;
+                CHECK(py.misc.current_hp == py.misc.max_hp - damage);
+            }
         }
         return true;
     }
@@ -914,8 +926,11 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
             if (randomNumber(config::monsters::MON_CHANCE_OF_NEW) == 1)
                 break;
         }
+        CHECK(monster_seed < 10000);
         setRandomSeed(monster_seed);
+        int monsters_before = next_free_monster_id;
         CHECK(advanceDungeonSession(session, false) == DungeonStep::NeedsInput);
+        CHECK(next_free_monster_id == monsters_before + 1);
 
         initializeDungeonSession(session);
         session.random_monsters = false;
