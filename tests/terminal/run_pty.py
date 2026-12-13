@@ -26,7 +26,11 @@ parser.add_argument('--forbid', action='append', default=[], help='Fail if this 
 parser.add_argument('--exit-code', type=int, default=0)
 parser.add_argument('--split-input', action='store_true')
 parser.add_argument('--interrupt-input', action='store_true')
-parser.add_argument('--save-output', help='Export roundtrip.sav after a successful fixture generation run')
+parser.add_argument('--send-on', nargs=2, action='append', default=[], metavar=('MARKER', 'KEYS'),
+                    help='Send text (with Python byte escapes) after matching fresh terminal output')
+parser.add_argument('--save-input', type=Path, help='Stage this save as game.sav')
+parser.add_argument('--save-output', help='Export the generated save after a successful run')
+parser.add_argument('--save-name', default='roundtrip.sav', choices=('roundtrip.sav', 'game.sav'))
 parser.add_argument('--omit-score-file', action='store_true', help='Do not copy scores.dat into the isolated run directory')
 parser.add_argument('--empty-score-file', action='store_true', help='Create an empty score file for the child')
 parser.add_argument('--env', action='append', default=[], help='Set an environment variable for the child (NAME=VALUE)')
@@ -51,6 +55,8 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
             shutil.copy2(resources / 'scores.dat', Path(work) / 'scores.dat')
     if args.empty_score_file:
         (Path(work) / 'scores.dat').write_bytes(b'')
+    if args.save_input:
+        shutil.copy2(args.save_input, Path(work) / 'game.sav')
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', args.rows, args.columns, 0, 0))
     env = dict(os.environ, TERM=args.term, LINES=str(args.rows), COLUMNS=str(args.columns), HOME=work, LC_ALL='C', TZ='UTC')
@@ -65,6 +71,8 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     sent = False
     interrupt_sent = False
     timed_out = False
+    send_index = 0
+    output_offset = 0
     try:
         while True:
             if time.monotonic() >= deadline:
@@ -82,6 +90,13 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
                 if not data:
                     break
                 transcript.extend(data)
+                if send_index < len(args.send_on):
+                    marker, keys = args.send_on[send_index]
+                    offset = transcript.find(marker.encode(), output_offset)
+                    if offset >= 0:
+                        os.write(master, keys.encode().decode('unicode_escape').encode('latin-1'))
+                        send_index += 1
+                        output_offset = offset + len(marker.encode())
                 if args.split_input and not sent and b'READY_FOR_SPLIT_INPUT' in transcript:
                     # Deliberate fragmentation tests the decoder's inter-byte timeout.
                     for chunk in (b'\x1b', b'[1;', b'2Az'):
@@ -110,6 +125,8 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     for text in args.forbid:
         if text in output:
             failures.append(f'unexpected output: {text!r}')
+    if send_index < len(args.send_on):
+        failures.append(f'pending terminal marker: {args.send_on[send_index][0]!r}')
     if args.split_input and not sent:
         failures.append('split-input readiness marker never appeared')
     if args.interrupt_input and not interrupt_sent:
@@ -121,5 +138,5 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
         print('Transcript (escaped):', repr(output))
         raise SystemExit(1)
     if args.save_output:
-        shutil.copyfile(Path(work) / 'roundtrip.sav', args.save_output)
+        shutil.copyfile(Path(work) / args.save_name, args.save_output)
     print('PASS', ' '.join(command[1:]))

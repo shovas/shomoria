@@ -4,7 +4,7 @@
 static void test(const std::string &name) {
     GameDriver driver;
     const char *fixture = name == "junction" ? "fixtures/junction.txt" : name == "corner" ? "fixtures/corner.txt" : "fixtures/corridor.txt";
-    if (name == "save-roundtrip" || name == "load-fixture" || name == "load-alive-attempt" || name == "load-old-version" || name == "missing-save")
+    if (name == "save-roundtrip" || name == "load-fixture" || name == "load-upstream-fixture" || name == "load-alive-attempt" || name == "load-old-version" || name == "missing-save")
         loadWorld(fixture);
     else
         driver.load(fixture);

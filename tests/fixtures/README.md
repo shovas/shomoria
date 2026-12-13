@@ -44,3 +44,21 @@ change to world generation:
 UMORIA_REGEN_GOLDEN_FILE=tests/fixtures/generation_hashes.txt \
   ./build-test/tests/umoria_generation_tests golden-hashes
 ```
+
+`upstream-3bf8abc.sav` was written by the unmodified upstream executable at
+`3bf8abc4f76812810e59d738492c7b61fb8f1bb6`, using GCC on Linux.
+The PTY lifecycle script used seed 123 and created a Human Warrior named
+Upstream Hero. A free action, one step east, and one rest precede the save.
+The saved town character is on turn 2 at row 20, column 63, with 20 HP, 242
+gold, and five pack entries. The branch save from the same session loaded
+with the same fields. Runtime timestamps can differ across captures. The
+committed file has SHA-256
+`96e8fe387ee47e7d5201a3893acb855303d366626ac56ab3c0391491a6cf20a9`.
+
+To capture another artifact for comparison, run the script against a separately
+built upstream executable. Keep this fixture frozen.
+
+```sh
+python3 tests/terminal/cli_lifecycle.py /path/to/upstream-build/umoria/umoria \
+  --export-save /tmp/upstream-comparison.sav
+```

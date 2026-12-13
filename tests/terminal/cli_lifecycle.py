@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Exercise the public executable through character creation, save, and resume."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('game', type=Path)
+    parser.add_argument('--export-save', type=Path)
+    parser.add_argument('--export-resumed-save', type=Path)
+    args = parser.parse_args()
+    game = args.game.resolve()
+    runner = [sys.executable, str(HERE / 'run_pty.py'), '--resources', str(game.parent),
+              '--fixtures', str(HERE.parent / 'fixtures'), '--save-name', 'game.sav',
+              '--expect', 'Saving game...', '--forbid', 'Please try again without that save file.']
+
+    def run(stages, *options):
+        inputs = [arg for marker, keys in stages for arg in ('--send-on', marker, keys)]
+        subprocess.run([*runner, *inputs, *options, '--', str(game), '-s', '123'], check=True)
+
+    splash = ('press any key to continue ]', ' ')
+    save = [('Press ? for help', r' 65\x18'), ('more-', ' '), splash]
+    with tempfile.TemporaryDirectory(prefix='umoria-lifecycle-') as work:
+        first_save = Path(work) / 'new.sav'
+        second_save = Path(work) / 'resumed.sav'
+        run([
+            splash,
+            ('Choose a race', 'a'),
+            ('m) Male', 'm'),
+            ('to accept characteristics', r'\x1b'),
+            ('a) Warrior', 'a'),
+            ("Enter your player's name", r'Upstream Hero\n'),
+            ('press any key to continue, or Q', 'x'),
+            *save,
+        ], '--save-output', str(first_save))
+        run([splash, ('ile character description', ' '), ('Press ? for help', '.'),
+             ('Which direction?', '4x'), ('@', r'\x18'), ('more-', ' '), splash],
+            '--save-input', str(first_save), '--save-output', str(second_save),
+            '--forbid', 'Choose a race')
+        if args.export_save:
+            args.export_save.write_bytes(first_save.read_bytes())
+        if args.export_resumed_save:
+            args.export_resumed_save.write_bytes(second_save.read_bytes())
+
+
+if __name__ == '__main__':
+    main()
