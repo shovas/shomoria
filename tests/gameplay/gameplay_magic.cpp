@@ -875,7 +875,14 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         driver.world.object("closed_door", start.y, start.x + 1, 1);
         driver.world.terrain(start.y + 1, start.x, "floor", 1);
         driver.world.monster("clay_golem", start.y + 1, start.x, 150, 0);
+        const Coord_t wall{start.y, start.x - 1};
+        const Coord_t buried{start.y - 1, start.x + 1};
+        const int rubble_id = config::dungeon::objects::OBJ_RUBBLE;
+        driver.world.terrain(wall.y, wall.x, "wall", 1);
+        driver.world.terrain(buried.y, buried.x, "floor", 1);
+        driver.world.object("item:" + std::to_string(rubble_id), buried.y, buried.x, 1);
         driver.finalizeFixture();
+        dg.floor[wall.y][wall.x].temporary_light = true;
         driver.terminal.autoPaginate(true);
         auto &rubble = dg.floor[start.y - 1][start.x];
         auto &door = dg.floor[start.y][start.x + 1];
@@ -885,6 +892,16 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         setRandomSeed(0);
         CHECK(spellWallToMud(start, 8));
         CHECK(rubble.treasure_id == 0 && rubble.feature_id <= MAX_OPEN_SPACE);
+        // The first roll with this seed reveals an object under the rubble.
+        setRandomSeed(9);
+        CHECK(spellWallToMud(start, 9));
+        const auto &buried_tile = dg.floor[buried.y][buried.x];
+        CHECK(buried_tile.treasure_id != 0 && buried_tile.feature_id <= MAX_OPEN_SPACE);
+        CHECK(game.treasure.list[buried_tile.treasure_id].id != rubble_id);
+        CHECK(messageContains(driver, "You have found something!"));
+        CHECK(spellWallToMud(start, 4));
+        CHECK(dg.floor[wall.y][wall.x].feature_id <= MAX_OPEN_SPACE);
+        CHECK(messageContains(driver, "The wall turns into mud."));
         CHECK(spellWallToMud(start, 6));
         CHECK(door.treasure_id == 0 && door.feature_id <= MAX_OPEN_SPACE);
 
@@ -1194,6 +1211,96 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(!evil_tile.permanent_light && !neutral_tile.permanent_light);
         dungeonDeleteMonster(evil_tile.creature_id);
         CHECK(!spellDetectEvil());
+        return true;
+    }
+    if (name == "spell-destroy-adjacent-chest-trap") {
+        const Coord_t chest{start.y, start.x + 1};
+        const Coord_t distant{start.y, start.x + 2};
+        driver.world.object("item:326", chest.y, chest.x, 1, 0);
+        driver.world.object("item:326", distant.y, distant.x, 1, 0);
+        driver.finalizeFixture();
+        const int chest_id = dg.floor[chest.y][chest.x].treasure_id;
+        const int distant_id = dg.floor[distant.y][distant.x].treasure_id;
+        CHECK(chest_id != 0 && distant_id != 0);
+        auto &near_item = game.treasure.list[chest_id];
+        auto &far_item = game.treasure.list[distant_id];
+        const auto chest_flags = config::treasure::chests::CH_TRAPPED | config::treasure::chests::CH_LOCKED;
+        near_item.flags = far_item.flags = chest_flags;
+
+        CHECK(spellDestroyAdjacentDoorsTraps());
+
+        CHECK(dg.floor[chest.y][chest.x].treasure_id == chest_id);
+        CHECK(near_item.flags == 0 && spellItemIdentified(near_item));
+        CHECK(near_item.special_name_id == SpecialNameIds::SN_UNLOCKED);
+        CHECK(far_item.flags == chest_flags);
+        CHECK(messageContains(driver, "You have disarmed the chest."));
+        CHECK(!spellDestroyAdjacentDoorsTraps());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-mass-polymorph-targets") {
+        const Coord_t target{start.y, start.x + 2};
+        const Coord_t winner{start.y, start.x + 4};
+        driver.world.monster("giant_white_centipede", target.y, target.x, 20, 500);
+        driver.world.monster("balrog", winner.y, winner.x, 250, 500);
+        driver.finalizeFixture();
+        const auto &target_tile = dg.floor[target.y][target.x];
+        const auto &winner_tile = dg.floor[winner.y][winner.x];
+        const int original_species = monsters[target_tile.creature_id].creature_id;
+        const int winning_species = monsters[winner_tile.creature_id].creature_id;
+        const int monster_count = next_free_monster_id;
+
+        setRandomSeed(70);
+        CHECK(spellMassPolymorph());
+
+        CHECK(target_tile.creature_id > 1 && winner_tile.creature_id > 1);
+        CHECK(monsters[target_tile.creature_id].creature_id != original_species);
+        CHECK(monsters[winner_tile.creature_id].creature_id == winning_species);
+        CHECK(monsters[winner_tile.creature_id].hp == 250);
+        CHECK(next_free_monster_id == monster_count);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-clone-sleeping-target") {
+        const Coord_t target{start.y, start.x + 2};
+        const Coord_t clone{target.y, target.x + 1};
+        driver.world.monster("giant_white_centipede", target.y, target.x, 20, 500);
+        driver.finalizeFixture();
+        const int original = dg.floor[target.y][target.x].creature_id;
+        CHECK(monsters[original].sleep_count > 0);
+        const int monster_count = next_free_monster_id;
+
+        // The first multiplication candidate at this seed is directly east.
+        setRandomSeed(15);
+        CHECK(spellCloneMonster(start, 6));
+
+        const int duplicate = dg.floor[clone.y][clone.x].creature_id;
+        CHECK(duplicate > 1 && duplicate != original);
+        CHECK(monsters[duplicate].creature_id == monsters[original].creature_id);
+        CHECK(monsters[original].sleep_count == 0);
+        CHECK(next_free_monster_id == monster_count + 1);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-change-monster-hit-points") {
+        const Coord_t target{start.y, start.x + 2};
+        driver.world.monster("giant_white_centipede", target.y, target.x, 20, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const auto &target_tile = dg.floor[target.y][target.x];
+        const int monster = target_tile.creature_id;
+        CHECK(monster > 1 && monsters[monster].sleep_count > 0);
+        const int monster_count = next_free_monster_id;
+
+        CHECK(spellChangeMonsterHitPoints(start, 6, -5));
+        CHECK(monsters[monster].hp == 25 && monsters[monster].sleep_count == 0);
+        CHECK(spellChangeMonsterHitPoints(start, 6, 10));
+        CHECK(monsters[monster].hp == 15 && target_tile.creature_id == monster);
+        CHECK(messageContains(driver, "screams in agony"));
+        CHECK(spellChangeMonsterHitPoints(start, 6, 16));
+        CHECK(target_tile.creature_id == 0 && next_free_monster_id == monster_count - 1);
+        CHECK(messageContains(driver, "dies in a fit of agony"));
+        checkGameInvariants();
         return true;
     }
     if (name == "spells-recharge-and-area") {

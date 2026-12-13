@@ -186,6 +186,12 @@ add_headless_test(gameplay.spell-stat-drain-sustains umoria_gameplay_tests spell
 add_headless_test(gameplay.spell-detect-evil-in-darkness umoria_gameplay_tests spell-detect-evil-in-darkness)
 set_tests_properties(gameplay.spell-stat-drain-sustains gameplay.spell-detect-evil-in-darkness
     PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.spell-destroy-adjacent-chest-trap umoria_gameplay_tests spell-destroy-adjacent-chest-trap)
+add_headless_test(gameplay.spell-mass-polymorph-targets umoria_gameplay_tests spell-mass-polymorph-targets)
+add_headless_test(gameplay.spell-clone-sleeping-target umoria_gameplay_tests spell-clone-sleeping-target)
+add_headless_test(gameplay.spell-change-monster-hit-points umoria_gameplay_tests spell-change-monster-hit-points)
+set_tests_properties(gameplay.spell-destroy-adjacent-chest-trap gameplay.spell-mass-polymorph-targets gameplay.spell-clone-sleeping-target gameplay.spell-change-monster-hit-points
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
 add_headless_test(gameplay.ui-inventory-ring-hand-confirm umoria_gameplay_tests ui-inventory-ring-hand-confirm)
 add_headless_test(gameplay.ui-inventory-ring-hand-cancel umoria_gameplay_tests ui-inventory-ring-hand-cancel)
