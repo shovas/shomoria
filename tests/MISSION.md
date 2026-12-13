@@ -374,3 +374,25 @@ mission active. The current evidence establishes progress toward it.
 - The remaining 511 lines include inventory UI (95), monsters (87), spell
   effects (81), stores (52), and recall (24). Full Linux line coverage is
   still open. Branch and cross-platform coverage remain separate checks.
+
+### Third coverage batch
+
+- Inventory tests cover both ring hands, confirmation and cancellation,
+  an invalid numeric selector followed by an inscribed item, switching
+  from the pack to equipment during drop, and interrupted command recovery.
+  The recovery test distinguishes returning to the menu, declining to
+  resume, and resuming to drop the selected item.
+- Monster tests cover multiplication over prey on either side of the
+  monster iteration order, including deferred deletion and compaction.
+  They also check confusion on hit against susceptible and immune monsters.
+- All 831 tests passed in instrumented Debug, Release, and ASan+UBSan.
+- Fresh Linux GCC coverage reached 15,369 of 15,834 instrumented lines
+  (97.06%). The annotated report is in `/tmp/umoria-audit-batch3/` for this
+  checkout. This batch added 46 executed lines, all in inventory UI and
+  monster code. The denominator and production source are unchanged.
+- Of the 465 remaining lines, the largest gaps are spells (81), inventory
+  UI (68), monsters (68), stores (52), and recall (24). Next, exercise
+  mass polymorph with ordinary and winning creatures, cloning a sleeping
+  target, and the healing, nonfatal damage, and lethal damage outcomes of
+  the hit-point ray. These functions were already called in the suite,
+  but their target-handling paths are still partially or wholly uncovered.
