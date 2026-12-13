@@ -296,6 +296,7 @@ if (UMORIA_COVERAGE)
     endif ()
 endif ()
 
+option(BUILD_TESTING "Build the Umoria test harness" OFF)
 include(CTest)
 if (BUILD_TESTING)
     add_subdirectory(tests)

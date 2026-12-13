@@ -13,9 +13,15 @@ ctest --test-dir build-test -L headless --output-on-failure --parallel
 ctest --test-dir build-test -L terminal --output-on-failure --parallel
 ```
 
-Use `-DBUILD_TESTING=OFF` for a game-only build. Windows MSYS2/MinGW builds run
-unit tests and headless gameplay, rendering, and scenario tests, without a PTY.
-Checks remain active in Release builds. No C++ test framework is downloaded.
+Tests are opt-in with `-DBUILD_TESTING=ON`. The Unix PTY suite requires
+Python 3.9 or newer. Configure with `-DUMORIA_PTY_TESTS=OFF` for a Unix test
+build without Python. Python-based scenarios register when Python is found.
+The CTest commands above use CMake 3.20 or newer. With an older CMake, run
+CTest from the build directory. Windows MSYS2/MinGW builds run unit tests and
+headless gameplay, rendering, and scenario tests.
+
+Checks remain active in Release builds. The C++ tests use the project and
+its build dependencies.
 
 For tiered runs with physical-core parallelism and background priority:
 
@@ -137,7 +143,7 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
 
 - `unit/`: RNG, utilities, input decoding/mapping, geometry, visibility, scores,
   and static data-table invariants (`unit.data-tables`). Unit tests require a
-  `^PASS <scenario>` marker so an accidental early `exit(0)` cannot pass silently.
+  success marker and a zero exit status.
 - `gameplay/`: modular domain suites (`gameplay_world.cpp`, `gameplay_movement.cpp`,
   `gameplay_items.cpp`, `gameplay_magic.cpp`, `gameplay_combat.cpp`, `gameplay_stores.cpp`,
   plus `gameplay_common.*` and `gameplay_main.cpp`) covering command-driven play,

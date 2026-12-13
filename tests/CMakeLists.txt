@@ -13,8 +13,11 @@ if (NOT WIN32)
     list(APPEND unit_scenarios paths)
 endif ()
 foreach (scenario ${unit_scenarios})
-    add_test(NAME unit.${scenario} COMMAND umoria_unit_tests ${scenario})
-    set_tests_properties(unit.${scenario} PROPERTIES LABELS "unit" TIMEOUT 10 PASS_REGULAR_EXPRESSION "^PASS ${scenario}")
+    add_test(NAME unit.${scenario} COMMAND "${CMAKE_COMMAND}"
+        "-DPROGRAM=$<TARGET_FILE:umoria_unit_tests>" "-DSCENARIO=${scenario}" "-DNAME=unit.${scenario}"
+        "-DWORK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/work" "-DTIMEOUT=8"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/support/run_headless.cmake")
+    set_tests_properties(unit.${scenario} PROPERTIES LABELS "unit" TIMEOUT 10)
 endforeach ()
 add_test(NAME unit.unknown-scenario COMMAND "${CMAKE_COMMAND}"
     "-DPROGRAM=$<TARGET_FILE:umoria_unit_tests>" "-DSCENARIO=unknown-scenario" "-DNAME=unit.unknown-scenario"
@@ -244,12 +247,16 @@ endforeach ()
 add_headless_test(scenario.diagnostics umoria_scenario_runner unused
     "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/scenarios/diagnostics.txt" "-DEXPECT_FAILURE=ON")
 
-# JSON compilation uses only Python's standard library. C++ fixtures remain portable
-# without Python; CI installs an interpreter on every platform.
+# Python runs the Unix PTY layer and the portable declarative tooling.
+option(UMORIA_PTY_TESTS "Build and register Unix PTY tests" ${UNIX})
+set(python_requirement QUIET)
+if (UNIX AND UMORIA_PTY_TESTS)
+    set(python_requirement REQUIRED)
+endif ()
 if (CMAKE_VERSION VERSION_LESS "3.12")
-    find_package(PythonInterp 3 QUIET)
+    find_package(PythonInterp 3.9 ${python_requirement})
 else ()
-    find_package(Python3 QUIET COMPONENTS Interpreter)
+    find_package(Python3 3.9 ${python_requirement} COMPONENTS Interpreter)
     set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
 endif ()
 if (PYTHON_EXECUTABLE)
@@ -273,13 +280,7 @@ if (PYTHON_EXECUTABLE)
 endif ()
 
 # PTY facilities are Unix-specific. Portable logic tests still run on Windows.
-if (UNIX)
-    if (CMAKE_VERSION VERSION_LESS "3.12")
-        find_package(PythonInterp 3 REQUIRED)
-    else ()
-        find_package(Python3 REQUIRED COMPONENTS Interpreter)
-        set(PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
-    endif ()
+if (UNIX AND UMORIA_PTY_TESTS)
     foreach (suite terminal)
         add_executable(umoria_${suite}_tests ${suite}/${suite}_tests.cpp)
         target_link_libraries(umoria_${suite}_tests PRIVATE umoria_core)

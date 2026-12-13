@@ -79,6 +79,11 @@ jobs:
           key: ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-ccache-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.sanitizers }}-${{ matrix.coverage }}-
+      - name: Check the default game-only configuration
+        if: runner.os == 'Linux' && matrix.compiler == 'gcc' && matrix.build_type == 'Release'
+        run: |
+          cmake -S . -B build-game-only -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE
+          grep -qx 'BUILD_TESTING:BOOL=OFF' build-game-only/CMakeCache.txt
       - name: Configure
         run: >-
           cmake -S . -B build-test -DBUILD_TESTING=ON
