@@ -431,3 +431,22 @@ mission active. The current evidence establishes progress toward it.
   switches, numeric inscriptions, and declined uppercase verification.
   For monsters, test how glyphs block attack-only creatures and how
   breaking a glyph allows an attack through.
+
+### Sixth coverage batch
+
+- The shared item picker now has a scenario for switching to an empty
+  equipment list, rejecting an unmatched digit, selecting by inscription,
+  declining uppercase verification, and selecting an equipped item when
+  the pack is empty. The test acknowledges the persistent empty-pack
+  notice explicitly.
+- The glyph test checks that an adjacent attack-only monster remains in
+  place and deals no damage while the glyph holds, then deals damage
+  when it breaks the glyph.
+- All 843 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  Fresh Linux GCC coverage reached 15,434 of 15,834 lines (97.47%).
+  The report in `/tmp/umoria-audit-batch6/` records 21 newly executed
+  lines, 16 in inventory UI and five in monster code.
+- There are 400 lines left. The largest gaps are monsters (63), spells
+  (56), inventory UI (52), stores (33), and recall (24). Next, test
+  protection from evil against a visible attacker, monster unlocking
+  and opening doors, and the associated combat messages and recall.
