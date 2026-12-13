@@ -248,3 +248,101 @@ mission, with upstream submission and platform CI reserved for review.
   94.42% (14,950 of 15,834 lines), the same as the preceding batch. This pass
   strengthens the assertions for code already reached. Individual untested
   spell branches and broader save fixtures remain opportunities for expansion.
+
+## Current mission for full coverage
+
+The pushed baseline is `cb8fb06`. GCC reported 14,950 of 15,834 executed
+source lines on Linux. Start by reproducing the 884-line gap from fresh
+coverage data and using the annotated report to inspect the missing paths.
+
+1. Audit uncovered spell paths by function. Prioritize branches with a
+   deterministic game state, including recharge failure, area effects,
+   targeting, and immunity. Add explicit state assertions and remeasure.
+2. Audit store bargaining and inventory UI for rejection, retry, and
+   boundary cases. Verify item, gold, and offer state after each command.
+3. Identify uncovered monster behaviors, creature defenses, and dungeon or
+   persistence errors. Use fixed seeds and existing fixtures. Add controlled
+   failures when the real failure cannot be reproduced reliably.
+4. Classify remaining lines as reachable, platform-specific, or unreachable
+   with evidence. Keep the raw Linux denominator intact. Track branch
+   outcomes and other platforms independently from Linux line coverage.
+5. Run successive fresh coverage passes, verify the full suite, and commit
+   each coherent set of regression cases. Record the final raw coverage and
+   unresolved paths before closing this mission.
+
+### Reproduced baseline and priorities
+
+The fresh Linux GCC Debug build ran all 795 baseline cases and reproduced
+14,950 of 15,834 executed lines. Keep the annotated gcov report for each batch
+and compare per-file counts, rather than relying on the aggregate alone.
+
+| Source file | Missing lines at baseline | High-value targets |
+| --- | ---: | --- |
+| `spells.cpp` | 302 | Wall to Mud (29), area speed (21), spell selection (20), room darkening (16), directional disarm (16), area sleep (15), earthquake targets (15) |
+| `store.cpp` | 147 | Sell (55) and buy (24) haggling lines, adjustment parsing (13), store item selection |
+| `ui_inventory.cpp` | 116 | Menu switching (18), item selection (13), takeoff (11), wear (9) |
+| `monster.cpp` | 107 | Player attacks (15), confusion counterattacks (12), multiplication (11), spellcasting (10), escape from walls (9) |
+| `recall.cpp` | 36 | Movement and awareness text, loot descriptions, resistances |
+| Other source files | 176 | Pricing tables, terminal paths, thrown objects, class and item state, persistence errors |
+
+The baseline spell file executed 71.39% of GCC's branch sites. Only 48.47%
+of reported branches were taken at least once. Tests that check spell
+effects should also record which outcomes they drive.
+
+Before expanding the store corpus, check the known signed-addition issue in
+relative haggle offers and decide the expected boundary behavior using the
+upstream contribution guidance. Keep any correctness fix paired with its
+regression. For inventory and recall, prefer tests that verify the rendered
+output or resulting action. For monster code look up template defenses and
+force each outcome with stable placement, health, and seeds. Conditional and
+error-only code in Curses, score files, and saves needs a separate reachability
+audit before claiming there is a clear path to 100%.
+
+### First coverage batch
+
+- Added seven spell regressions covering bounded recharge and destruction,
+  area haste and slow, sleep immunity, Wall to Mud against blocked tiles and
+  golems, lighting a room, visible undead, confirmation and cancellation, and
+  detection of hidden objects, stairs, and traps.
+- Found eight named store scripts shadowed by the general `store-*` handler
+  after repairing the owner-cap case. Moving the broad handler behind the
+  specific scenarios exposed two failing fixtures. The rewritten final-offer
+  and all-shop cases assert the resulting gold, stock, and inventory. All 43
+  store scenarios now pass with their specific handlers reachable.
+- Added an omitted seed case and moved the CLI lifecycle to a non-default
+  save name, covering two previously unexecuted command-line paths.
+- Fresh instrumented Linux GCC Debug ran 803 tests and covered 15,127 of
+  15,834 source lines (95.53%). This is 177 new lines with the denominator
+  unchanged. Spells gained 121 lines and stores gained 52.
+- The annotated run is under `build-coverage-audit/`, with the gcov files in
+  `/tmp/umoria-audit-cli/` for this checkout. To regenerate individual files,
+  run `gcov -b -c` on the core and game executable's `.gcno` files after a
+  fresh coverage run. Use the absolute paths if calling gcov from a report
+  directory. Include both `umoria_core.dir` and `umoria.dir`.
+- There are 707 lines left. The largest gaps are spells (181), inventory UI
+  (116), monsters (107), and stores (95). Prioritize explicit targeted
+  outcomes and audit the broad scenario handlers before trusting old green
+  cases. The unreachable-looking `return 0` after `startMoria` in `main.cpp`
+  needs a call-path audit. The other two missing CLI lines require terminal
+  initialization or permission failures. No exclusions have been applied.
+- A follow-up inventory case opens the pack list, switches to equipment and
+  back, and then identifies a wielded item through the equipment selection
+  menu. It verifies the returned slot, item identification, and bookkeeping.
+- By inspection, `startMoria()` always calls the declared non-returning
+  `endGame()` when its dungeon loop exits. Earlier exits also call
+  `endGame()` or terminate. The raw gcov line for the following return in
+  `main()` is still in the denominator. A source cleanup and any coverage
+  accounting decision should be reviewed explicitly before promising 100%.
+
+### Checkpoint for the next coverage batch
+
+The latest fresh Linux GCC report, in `/tmp/umoria-audit-inventory/` for this
+checkout, records 15,141 of 15,834 executed lines (95.62%). That is 191 newly
+executed lines and 693 still missing. All 804 tests passed in instrumented
+Debug and Release. ASan+UBSan passed 803 cases before the final inventory
+addition. All 50 extended generated scenarios passed at seed 2026.
+
+The next batch should tackle the remaining spell effects and monster
+behavior. The largest current gaps are spells (179), monsters (107),
+inventory UI (104), stores (95), and recall text (36). Keep the full coverage
+mission active. The current evidence establishes progress toward it.
