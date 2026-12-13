@@ -1989,6 +1989,100 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(driver.terminal.trace.size() > 0);
         return true;
     }
+    if (name == "ui-inventory-wield-cursed-weapon") {
+        driver.world.inventory("dagger", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &weapon = py.inventory[0];
+        weapon.flags |= config::treasure::flags::TR_CURSED;
+        CHECK((weapon.identification & config::identification::ID_DAMD) == 0);
+        const int item_id = weapon.id;
+        const int weight = py.pack.weight;
+
+        driver.keys(std::string("An") + ESCAPE);
+        inventoryExecuteCommand('w');
+        CHECK(game.player_free_turn && py.pack.unique_items == 1 && py.equipment_count == 0);
+        CHECK(!driver.terminal.inputReady());
+
+        driver.keys("a");
+        inventoryExecuteCommand('w');
+
+        const auto &wielded = py.inventory[PlayerEquipment::Wield];
+        CHECK(wielded.id == item_id && inventoryItemIsCursed(wielded));
+        CHECK((wielded.identification & config::identification::ID_DAMD) != 0 && wielded.cost == -1);
+        CHECK(py.pack.unique_items == 0 && py.equipment_count == 1 && py.pack.weight == weight);
+        CHECK(messageContains(driver, "Oops! It feels deathly cold!"));
+        CHECK(!game.player_free_turn && !driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-equip-stacked-torch") {
+        driver.world.inventory("item:365", 3, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int weight = py.pack.weight;
+        const int fuel = py.inventory[0].misc_use;
+        CHECK(py.inventory[0].items_count == 3);
+
+        driver.keys("a");
+        inventoryExecuteCommand('w');
+
+        const auto &light = py.inventory[PlayerEquipment::Light];
+        CHECK(light.id == 365 && light.items_count == 1 && light.misc_use == fuel);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == light.id);
+        CHECK(py.inventory[0].items_count == 2 && py.inventory[0].misc_use == fuel);
+        CHECK(py.equipment_count == 1 && py.pack.weight == weight);
+        CHECK(!game.player_free_turn && !driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-swap-equipped-weapons" || name == "ui-inventory-drop-last-equipped") {
+        const bool swap = name == "ui-inventory-swap-equipped-weapons";
+        if (!swap)
+            driver.world.object("ration", start.y, start.x, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &primary = py.inventory[PlayerEquipment::Wield];
+        auto &auxiliary = py.inventory[PlayerEquipment::Auxiliary];
+        const int dagger = WorldBuilder::itemId("dagger");
+        const int broadsword = 37;
+        inventoryItemCopyTo(dagger, primary);
+        py.equipment_count = 1;
+        py.pack.weight = primary.weight;
+        if (swap) {
+            inventoryItemCopyTo(broadsword, auxiliary);
+            py.equipment_count++;
+            py.pack.weight += auxiliary.weight;
+        }
+        const int weight = py.pack.weight;
+
+        if (!swap) {
+            const int existing = dg.floor[start.y][start.x].treasure_id;
+            driver.keys(std::string("d") + ESCAPE);
+            inventoryExecuteCommand('e');
+            CHECK(game.player_free_turn && primary.id == dagger);
+            CHECK(dg.floor[start.y][start.x].treasure_id == existing);
+            CHECK(messageContains(driver, "There's no room to drop anything here."));
+            CHECK(!driver.terminal.inputReady());
+            dungeonDeleteObject(start);
+        }
+
+        driver.keys(swap ? "x" : "da");
+        inventoryExecuteCommand('e');
+
+        if (swap) {
+            CHECK(primary.id == broadsword && auxiliary.id == dagger);
+            CHECK(py.equipment_count == 2 && py.pack.weight == weight);
+            CHECK(messageContains(driver, "Primary weapon"));
+        } else {
+            const int dropped = dg.floor[start.y][start.x].treasure_id;
+            CHECK(dropped != 0 && game.treasure.list[dropped].id == dagger);
+            CHECK(primary.category_id == TV_NOTHING && py.equipment_count == 0 && py.pack.weight == 0);
+        }
+        CHECK(py.pack.unique_items == 0 && !game.player_free_turn && !driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "ui-inventory-ring-hand-confirm" || name == "ui-inventory-ring-hand-cancel" ||
         name == "ui-inventory-ring-hand-left") {
         driver.world.inventory("item:142", 1, 1);

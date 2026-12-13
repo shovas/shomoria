@@ -209,6 +209,16 @@ add_headless_test(gameplay.spell-change-monster-hit-points umoria_gameplay_tests
 set_tests_properties(gameplay.spell-destroy-adjacent-chest-trap gameplay.spell-mass-polymorph-targets gameplay.spell-clone-sleeping-target gameplay.spell-change-monster-hit-points
     PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.spells-recharge-and-area umoria_gameplay_tests spells-recharge-and-area)
+add_headless_test(gameplay.ui-inventory-wield-cursed-weapon umoria_gameplay_tests ui-inventory-wield-cursed-weapon)
+add_headless_test(gameplay.ui-inventory-equip-stacked-torch umoria_gameplay_tests ui-inventory-equip-stacked-torch)
+add_headless_test(gameplay.ui-inventory-swap-equipped-weapons umoria_gameplay_tests ui-inventory-swap-equipped-weapons)
+add_headless_test(gameplay.ui-inventory-drop-last-equipped umoria_gameplay_tests ui-inventory-drop-last-equipped)
+set_tests_properties(
+    gameplay.ui-inventory-wield-cursed-weapon
+    gameplay.ui-inventory-equip-stacked-torch
+    gameplay.ui-inventory-swap-equipped-weapons
+    gameplay.ui-inventory-drop-last-equipped
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-ring-hand-confirm umoria_gameplay_tests ui-inventory-ring-hand-confirm)
 add_headless_test(gameplay.ui-inventory-ring-hand-cancel umoria_gameplay_tests ui-inventory-ring-hand-cancel)
 add_headless_test(gameplay.ui-inventory-ring-hand-left umoria_gameplay_tests ui-inventory-ring-hand-left)
