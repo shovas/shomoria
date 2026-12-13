@@ -802,6 +802,138 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(py.misc.current_hp <= py.misc.max_hp);
         return true;
     }
+    if (name == "spell-recharge-boundaries") {
+        driver.world.option("random_monsters", 0);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.terminal.autoPaginate(true);
+        CHECK(!spellRechargeItem(20));
+        CHECK(messageContains(driver, "nothing to recharge"));
+
+        Inventory_t wand{};
+        inventoryItemCopyTo(270, wand);
+        wand.items_count = 1;
+        wand.misc_use = 0;
+        wand.depth_first_found = 10;
+        wand.identification = config::identification::ID_KNOWN2 | config::identification::ID_EMPTY;
+        CHECK(inventoryCarryItem(wand) == 0);
+
+        driver.keys(std::string(1, ESCAPE));
+        CHECK(!spellRechargeItem(20));
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].misc_use == 0);
+
+        setRandomSeed(0);
+        driver.keys("a");
+        CHECK(spellRechargeItem(20));
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].misc_use > 0);
+        CHECK(!spellItemIdentified(py.inventory[0]));
+        CHECK((py.inventory[0].identification & config::identification::ID_EMPTY) == 0);
+
+        py.inventory[0].misc_use = 70;
+        driver.keys("a");
+        CHECK(spellRechargeItem(20));
+        CHECK(py.pack.unique_items == 0 && py.pack.weight == 0);
+        CHECK(messageContains(driver, "bright flash"));
+        return true;
+    }
+    if (name == "spell-area-monster-effects") {
+        driver.world.option("random_monsters", 0);
+        driver.world.terrain(start.y + 2, start.x, "floor", 1);
+        driver.world.monster("giant_white_centipede", start.y, start.x + 2, 20, 10);
+        driver.world.monster("skeleton_orc", start.y, start.x + 4, 20, 10);
+        driver.world.monster("giant_white_centipede", start.y + 2, start.x, 20, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+
+        auto &nearby = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        auto &immune = monsters[dg.floor[start.y][start.x + 4].creature_id];
+        auto &blocked = monsters[dg.floor[start.y + 2][start.x].creature_id];
+        nearby.lit = immune.lit = true;
+        const int nearby_speed = nearby.speed;
+        const int blocked_speed = blocked.speed;
+
+        CHECK(spellSpeedAllMonsters(1));
+        CHECK(nearby.speed == nearby_speed + 1 && nearby.sleep_count == 0);
+        CHECK(blocked.speed == blocked_speed && blocked.sleep_count == 10);
+
+        setRandomSeed(70);
+        CHECK(spellSleepAllMonsters());
+        CHECK(nearby.sleep_count == 500);
+        CHECK(immune.sleep_count == 0);
+        CHECK((creature_recall[immune.creature_id].defenses & config::monsters::defense::CD_NO_SLEEP) != 0);
+        CHECK(blocked.sleep_count == 10);
+
+        setRandomSeed(70);
+        CHECK(spellSpeedAllMonsters(-1));
+        CHECK(nearby.speed == nearby_speed && nearby.sleep_count == 0);
+        CHECK(blocked.speed == blocked_speed && blocked.sleep_count == 10);
+        return true;
+    }
+    if (name == "spell-wall-to-mud-targets") {
+        driver.world.option("random_monsters", 0);
+        driver.world.terrain(start.y - 1, start.x, "floor", 1);
+        driver.world.object("item:" + std::to_string(config::dungeon::objects::OBJ_RUBBLE), start.y - 1, start.x, 1);
+        driver.world.object("closed_door", start.y, start.x + 1, 1);
+        driver.world.terrain(start.y + 1, start.x, "floor", 1);
+        driver.world.monster("clay_golem", start.y + 1, start.x, 150, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &rubble = dg.floor[start.y - 1][start.x];
+        auto &door = dg.floor[start.y][start.x + 1];
+        auto &monster_tile = dg.floor[start.y + 1][start.x];
+        const int creature = monsters[monster_tile.creature_id].creature_id;
+
+        setRandomSeed(0);
+        CHECK(spellWallToMud(start, 8));
+        CHECK(rubble.treasure_id == 0 && rubble.feature_id <= MAX_OPEN_SPACE);
+        CHECK(spellWallToMud(start, 6));
+        CHECK(door.treasure_id == 0 && door.feature_id <= MAX_OPEN_SPACE);
+
+        (void) spellWallToMud(start, 2);
+        CHECK(monster_tile.creature_id > 1);
+        CHECK(monsters[monster_tile.creature_id].hp == 50);
+        CHECK((creature_recall[creature].defenses & config::monsters::defense::CD_STONE) != 0);
+        (void) spellWallToMud(start, 2);
+        CHECK(monster_tile.creature_id == 0);
+        return true;
+    }
+    if (name == "spell-room-light-cycle") {
+        driver.world.option("random_monsters", 0);
+        driver.world.terrain(start.y, start.x + 4, "light_floor", 1);
+        driver.world.terrain(start.y, start.x + 5, "corridor", 1);
+        driver.finalizeFixture();
+        auto &player_tile = dg.floor[start.y][start.x];
+        auto &room_tile = dg.floor[start.y][start.x + 4];
+        auto &corridor = dg.floor[start.y][start.x + 5];
+        player_tile.perma_lit_room = room_tile.perma_lit_room = true;
+
+        CHECK(spellDarkenArea(start));
+        CHECK(!room_tile.permanent_light && room_tile.feature_id == TILE_DARK_FLOOR);
+        CHECK(corridor.permanent_light);
+        driver.terminal.autoPaginate(true);
+        CHECK(spellLightArea(start));
+        CHECK(room_tile.permanent_light && room_tile.feature_id == TILE_LIGHT_FLOOR);
+        return true;
+    }
+    if (name == "spell-turn-visible-undead") {
+        driver.world.option("random_monsters", 0);
+        driver.world.terrain(start.y + 2, start.x, "floor", 1);
+        driver.world.monster("skeleton_orc", start.y, start.x + 2, 20, 0);
+        driver.world.monster("giant_white_centipede", start.y, start.x + 4, 20, 0);
+        driver.world.monster("skeleton_orc", start.y + 2, start.x, 20, 0);
+        driver.finalizeFixture();
+        py.misc.level = 20;
+
+        auto &visible = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        auto &living = monsters[dg.floor[start.y][start.x + 4].creature_id];
+        auto &blocked = monsters[dg.floor[start.y + 2][start.x].creature_id];
+        visible.lit = true;
+        CHECK(spellTurnUndead());
+        CHECK(visible.confused_amount == 20);
+        CHECK(living.confused_amount == 0 && blocked.confused_amount == 0);
+        CHECK((creature_recall[visible.creature_id].defenses & config::monsters::defense::CD_UNDEAD) != 0);
+        CHECK(messageContains(driver, "runs frantically"));
+        return true;
+    }
     if (name == "spells-recharge-and-area") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)
