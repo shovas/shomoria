@@ -414,3 +414,20 @@ mission active. The current evidence establishes progress toward it.
 - Next, cover store negotiation rejection and retry, particularly repeated
   final offers when buying and rejected counteroffers when selling.
   Assert gold, stock, pack contents, and insult state around each offer.
+
+### Fifth coverage batch
+
+- Six store tests cover repeated final offers on both sides of a trade.
+  They verify that the store stays open when the insult limit permits,
+  closes when that limit is exceeded, and preserves gold and goods in
+  either case. The retry cases verify that a rejected relative offer can
+  be corrected and that the purchase or sale settles at the final price.
+- All 841 tests passed in instrumented Debug, Release, and ASan+UBSan.
+- Fresh Linux GCC coverage reached 15,413 of 15,834 lines (97.34%).
+  The report in `/tmp/umoria-audit-batch5/` records 19 newly executed
+  lines in `store.cpp`. There are 421 lines left, led by inventory UI
+  (68), monsters (68), spells (56), stores (33), and recall (24).
+- Next, exercise generic item selection with empty pack and equipment
+  switches, numeric inscriptions, and declined uppercase verification.
+  For monsters, test how glyphs block attack-only creatures and how
+  breaking a glyph allows an attack through.
