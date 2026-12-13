@@ -243,6 +243,7 @@ void runStairCircuit() {
     initializeDungeonSession(session);
     driver.terminal.autoPaginate(true);
 
+    const auto original_item = py.inventory[0];
     const int original_weight = py.pack.weight;
     const int start_turn = dg.game_turn;
     for (char command : std::string(">>><<<")) {
@@ -273,7 +274,8 @@ void runStairCircuit() {
         generateCave();
         initializeDungeonSession(session);
         checkGameInvariants();
-        CHECK(py.pack.unique_items == 1 && py.inventory[0].items_count == 3 && py.pack.weight == original_weight);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == original_item.id);
+        CHECK(py.inventory[0].items_count == 3 && py.pack.weight == original_weight);
     }
     CHECK(dg.current_level == 1 && dg.game_turn == start_turn + 6);
 }
