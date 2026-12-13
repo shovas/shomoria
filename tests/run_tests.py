@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import platform
@@ -14,6 +15,10 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class CoverageBelowMinimum(RuntimeError):
+    pass
 
 
 def detect_physical_cores() -> int:
@@ -41,17 +46,33 @@ def wrap_priority(cmd: list[str], nice_val: int | None, ionice_cls: int | None) 
     return prefix + cmd
 
 
-def has_asan() -> bool:
-    cxx = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
-    if not cxx:
+def has_sanitizers(build_dir: Path) -> bool:
+    # Use the same compiler selected by CMake for the primary build.
+    cache = (build_dir / "CMakeCache.txt").read_text()
+    compiler = re.search(r"^CMAKE_CXX_COMPILER:[^=]+=(.+)$", cache, re.MULTILINE)
+    if compiler is None:
         return False
-    res = subprocess.run(
-        [cxx, "-fsanitize=address", "-x", "c++", "-", "-o", "/dev/null"],
-        input="int main() { return 0; }\n",
-        text=True,
-        capture_output=True,
-    )
-    return res.returncode == 0
+    with tempfile.TemporaryDirectory(prefix="umoria-sanitizer-probe-") as probe:
+        executable = Path(probe) / "probe"
+        result = subprocess.run(
+            [compiler[1], "-fsanitize=address,undefined", "-x", "c++", "-", "-o", str(executable)],
+            input="int main() { return 0; }\n",
+            text=True,
+            capture_output=True,
+        )
+        return result.returncode == 0 and subprocess.run([str(executable)], capture_output=True).returncode == 0
+
+
+@contextmanager
+def verification_directory(build_dir: Path):
+    path = Path(tempfile.mkdtemp(prefix="verify-", dir=build_dir))
+    try:
+        yield path
+    except BaseException:
+        print(f"Verification artifacts retained in {path}", file=sys.stderr)
+        raise
+    else:
+        shutil.rmtree(path)
 
 
 def run_step(cmd: list[str], nice_val: int | None, ionice_cls: int | None, env: dict[str, str] | None = None) -> None:
@@ -72,6 +93,9 @@ def main() -> int:
     parser.add_argument("--sanitizers", action="store_true", help="Run an ASan+UBSan pass (-DUMORIA_SANITIZERS=ON)")
     args = parser.parse_args()
 
+    if args.min_coverage is not None and not 0 <= args.min_coverage <= 100:
+        parser.error("--min-coverage must be between 0 and 100")
+
     if args.jobs < 1:
         parser.error("--jobs must be >= 1")
 
@@ -81,7 +105,8 @@ def main() -> int:
 
     if args.mode in ("quick", "normal", "full"):
         run_step(
-            ["cmake", "-S", ".", "-B", str(build_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug"],
+            ["cmake", "-S", ".", "-B", str(build_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug",
+             "-DUMORIA_SANITIZERS=OFF", "-DUMORIA_COVERAGE=OFF"],
             args.nice,
             args.ionice,
         )
@@ -118,10 +143,10 @@ def main() -> int:
         )
         executed.append("full: Debug CTest")
 
-        rel_dir = ROOT / "build-release-verify"
-        ub_dir = ROOT / "build-ub-verify"
-        san_dir = ROOT / "build-san-verify"
-        try:
+        with verification_directory(build_dir) as verify:
+            rel_dir = verify / "release"
+            ub_dir = verify / "undefined"
+            san_dir = verify / "sanitizers"
             run_step(
                 ["cmake", "-S", ".", "-B", str(rel_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Release"],
                 args.nice,
@@ -150,7 +175,7 @@ def main() -> int:
                 run_step(["ctest", "--test-dir", str(ub_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
                 executed.append("full: UB-trap CTest")
 
-            if platform.system() == "Linux" and (args.sanitizers or has_asan()):
+            if args.sanitizers or (platform.system() == "Linux" and has_sanitizers(build_dir)):
                 san_env = os.environ.copy()
                 san_env["ASAN_OPTIONS"] = "detect_leaks=1"
                 san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
@@ -164,7 +189,7 @@ def main() -> int:
                 run_step(["ctest", "--test-dir", str(san_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice, env=san_env)
                 executed.append("full: ASan+UBSan CTest")
             elif platform.system() == "Linux":
-                print("Note: libasan is unavailable on this host; skipping -DUMORIA_SANITIZERS=ON (UB-trap + Valgrind still run).", file=sys.stderr)
+                print("Note: the sanitizer probe did not compile and run successfully. Skipping the automatic ASan+UBSan pass.", file=sys.stderr)
 
             if platform.system() == "Linux" and shutil.which("valgrind"):
                 with tempfile.TemporaryDirectory(prefix="umoria-vg-") as vg_dir:
@@ -205,16 +230,8 @@ def main() -> int:
                 args.ionice,
             )
             executed.append("full: 50 generated property scenarios")
-        finally:
-            shutil.rmtree(rel_dir, ignore_errors=True)
-            shutil.rmtree(ub_dir, ignore_errors=True)
-            shutil.rmtree(san_dir, ignore_errors=True)
-
-        if args.sanitizers and args.mode != "full":
-            pass
     if args.sanitizers and args.mode != "full":
-        san_dir = ROOT / "build-san-verify"
-        try:
+        with verification_directory(build_dir) as san_dir:
             san_env = os.environ.copy()
             san_env["ASAN_OPTIONS"] = "detect_leaks=1"
             san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
@@ -223,12 +240,8 @@ def main() -> int:
             run_step(["cmake", "--build", str(san_dir), "--parallel", str(args.jobs)], args.nice, args.ionice)
             run_step(["ctest", "--test-dir", str(san_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice, env=san_env)
             executed.append("sanitizers: ASan+UBSan CTest")
-        finally:
-            shutil.rmtree(san_dir, ignore_errors=True)
-
-    if args.coverage:
-        cov_dir = ROOT / "build-cov-verify"
-        try:
+    if args.coverage or args.min_coverage is not None:
+        with verification_directory(build_dir) as cov_dir:
             run_step(
                 ["cmake", "-S", ".", "-B", str(cov_dir), "-DBUILD_TESTING=ON", "-DCMAKE_BUILD_TYPE=Debug", "-DUMORIA_COVERAGE=ON"],
                 args.nice,
@@ -238,21 +251,27 @@ def main() -> int:
             run_step(["ctest", "--test-dir", str(cov_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
             by_file: dict[str, tuple[float, int, int, int]] = {}
             with tempfile.TemporaryDirectory(prefix="umoria-gcov-") as gcov_tmp:
-                for gcda in sorted((cov_dir / "CMakeFiles" / "umoria_core.dir").rglob("*.gcda")):
-                    out = subprocess.check_output(["gcov", "-b", "-c", str(gcda)], cwd=gcov_tmp, text=True, stderr=subprocess.DEVNULL)
-                    cur_file: str | None = None
-                    for line in out.splitlines():
-                        if line.startswith("File '"):
-                            cur_file = line.split("'")[1]
-                        elif line.startswith("Lines executed:") and cur_file and ("/src/" in cur_file or cur_file.startswith("src/")):
-                            m = re.search(r"Lines executed:([0-9.]+)% of (\d+)", line)
-                            if m:
-                                pct = float(m.group(1))
-                                total = int(m.group(2))
-                                executed_lines = round(pct * total / 100.0)
-                                fname = "src/" + cur_file.split("/src/")[-1] if "/src/" in cur_file else cur_file
-                                by_file[fname] = (pct, total - executed_lines, executed_lines, total)
-                            cur_file = None
+                core_notes = (cov_dir / "CMakeFiles" / "umoria_core.dir").rglob("*.gcno")
+                cli_notes = (cov_dir / "CMakeFiles" / "umoria.dir").rglob("*.gcno")
+                notes = sorted([*core_notes, *cli_notes])
+                out = subprocess.check_output(["gcov", *(str(note) for note in notes)], cwd=gcov_tmp, text=True)
+                cur_file = None
+                for line in out.splitlines():
+                    if line.startswith("File '"):
+                        cur_file = Path(line.split("'")[1])
+                        if not cur_file.is_absolute():
+                            cur_file = ROOT / cur_file
+                    elif line.startswith("Lines executed:") and cur_file is not None:
+                        match = re.fullmatch(r"Lines executed:([0-9.]+)% of (\d+)", line)
+                        if match and (ROOT / "src") in cur_file.parents:
+                            pct = float(match[1])
+                            total = int(match[2])
+                            executed_lines = round(pct * total / 100.0)
+                            fname = str(cur_file.relative_to(ROOT))
+                            by_file[fname] = (pct, total - executed_lines, executed_lines, total)
+                        cur_file = None
+                if not by_file:
+                    raise RuntimeError("gcov produced no src/ coverage records")
             tot_exec = sum(v[2] for v in by_file.values())
             tot_lines = sum(v[3] for v in by_file.values())
             tot_pct = (100.0 * tot_exec / tot_lines) if tot_lines else 0.0
@@ -260,11 +279,8 @@ def main() -> int:
                 print(f"gcov: {pct:6.2f}%  {ex:4d}/{total:<4d} (uncov {uncov:3d})  {fname}")
             print(f"gcov TOTAL: {tot_exec}/{tot_lines} ({tot_pct:.2f}%)")
             if args.min_coverage is not None and tot_pct < args.min_coverage:
-                print(f"Coverage {tot_pct:.2f}% is below --min-coverage {args.min_coverage:.2f}%", file=sys.stderr)
-                return 1
+                raise CoverageBelowMinimum(f"Coverage {tot_pct:.2f}% is below --min-coverage {args.min_coverage:.2f}%")
             executed.append(f"coverage: gcov {tot_pct:.2f}%")
-        finally:
-            shutil.rmtree(cov_dir, ignore_errors=True)
 
     elapsed = round(time.monotonic() - started, 2)
     print(f"Runner complete: mode={args.mode} jobs={args.jobs} duration={elapsed}s checks={executed}")
@@ -272,4 +288,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except CoverageBelowMinimum as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(1)

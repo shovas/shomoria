@@ -31,6 +31,10 @@ python3 tests/run_tests.py --mode normal  # full Debug build + all CTest targets
 python3 tests/run_tests.py --mode full    # Debug + Release + UB-trap + ASan+UBSan (if libasan present) + Valgrind + 50 generated cases (+ --coverage / --min-coverage)
 ```
 
+The tiered runner keeps auxiliary build directories under the selected build
+directory and preserves them on failure. `--min-coverage PERCENT` runs the
+coverage pass and applies the requested threshold.
+
 ## Programmatic scenarios
 
 After building, run an existing script without opening a terminal session:
