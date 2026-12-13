@@ -1993,16 +1993,52 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         driver.world.option("random_monsters", 0);
         for (int i = 0; i < PlayerEquipment::Wield; ++i)
             driver.world.inventory("dagger", 1, 1);
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), py.inventory[PlayerEquipment::Wield]);
-        py.equipment_count++;
-        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
-        driver.enableInvariantChecks();
-        // Try taking off with full pack -> refused; drop with invalid counts -> valid drop -> takeoff succeeds
-        driver.keys("ta da0\n da99\n da1\n ta ");
-        for (int k = 0; k < 4; ++k)
-            (void) driver.step();
-        CHECK(py.pack.unique_items <= PlayerEquipment::Wield);
+        driver.world.object("ration", start.y, start.x, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &equipped = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), equipped);
+        py.equipment_count = 1;
+        py.pack.weight += equipped.weight;
+        const int initial_weight = py.pack.weight;
+        const int removed_id = equipped.id;
+        const int removed_weight = equipped.weight;
+        auto &floor = dg.floor[start.y][start.x];
+        const int ration_id = floor.treasure_id;
+        CHECK(py.pack.unique_items == PlayerEquipment::Wield);
+
+        inventoryExecuteCommand('t');
+        CHECK(messageContains(driver, "drop something first"));
+        CHECK(!driver.terminal.inputReady());
+
+        // Resumed selection reaches the item-level guard after the preflight.
+        screen_has_changed = false;
+        game.doing_inventory_command = 't';
+        driver.keys(std::string("a") + ESCAPE);
+        inventoryExecuteCommand('t');
+        CHECK(floor.treasure_id == ration_id);
+        CHECK(py.equipment_count == 1 && py.pack.weight == initial_weight);
+        CHECK(messageContains(driver, "can't carry it"));
+        CHECK(!driver.terminal.inputReady());
+
+        (void) dungeonDeleteObject(start);
+        screen_has_changed = false;
+        game.doing_inventory_command = 't';
+        driver.keys(std::string("an") + ESCAPE);
+        inventoryExecuteCommand('t');
+        CHECK(floor.treasure_id == 0);
+        CHECK(py.equipment_count == 1 && py.pack.weight == initial_weight);
+        CHECK(!driver.terminal.inputReady());
+
+        screen_has_changed = false;
+        game.doing_inventory_command = 't';
+        driver.keys("ay");
+        inventoryExecuteCommand('t');
+        CHECK(floor.treasure_id != 0 && game.treasure.list[floor.treasure_id].id == removed_id);
+        CHECK(py.equipment_count == 0 && equipped.category_id == TV_NOTHING);
+        CHECK(py.pack.unique_items == PlayerEquipment::Wield && py.pack.weight == initial_weight - removed_weight);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
         return true;
     }
     if (name == "item-description-chests-and-charges") {
