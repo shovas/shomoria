@@ -396,3 +396,21 @@ mission active. The current evidence establishes progress toward it.
   target, and the healing, nonfatal damage, and lethal damage outcomes of
   the hit-point ray. These functions were already called in the suite,
   but their target-handling paths are still partially or wholly uncovered.
+
+### Fourth coverage batch
+
+- Mass polymorph changes an ordinary target and preserves the Balrog.
+  Cloning wakes the original and places a second creature of the same
+  species. The hit-point ray checks exact healing and nonfatal damage,
+  then verifies lethal removal and the associated messages.
+- Adjacent trap destruction unlocks and identifies a trapped chest while
+  preserving a chest outside its radius. Stone to Mud now checks a lit
+  wall and deterministic loot revealed under rubble.
+- All 835 tests passed in instrumented Debug, Release, and ASan+UBSan.
+- Fresh Linux GCC coverage reached 15,394 of 15,834 lines (97.22%).
+  The report in `/tmp/umoria-audit-batch4/` records 25 newly executed
+  lines in `spells.cpp`. There are 440 lines left, led by inventory UI
+  (68), monsters (68), spells (56), stores (52), and recall (24).
+- Next, cover store negotiation rejection and retry, particularly repeated
+  final offers when buying and rejected counteroffers when selling.
+  Assert gold, stock, pack contents, and insult state around each offer.
