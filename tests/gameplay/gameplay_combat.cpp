@@ -1130,6 +1130,99 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "monster-adjacent-sleep-and-wake") {
+        const int sleeper = addCombatant(driver, "kobold", 40, 0);
+        const Coord_t undead{start.y, start.x - 1};
+        driver.world.terrain(undead.y, undead.x, "floor", 1);
+        driver.world.monster("skeleton_orc", undead.y, undead.x, 40, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &kobold = monsters[sleeper];
+        const int immune = dg.floor[undead.y][undead.x].creature_id;
+        const auto no_sleep = config::monsters::defense::CD_NO_SLEEP;
+        auto &immune_recall = creature_recall[monsters[immune].creature_id];
+        auto &sleeper_recall = creature_recall[kobold.creature_id];
+        CHECK(immune > sleeper && kobold.lit && monsters[immune].lit);
+        CHECK((immune_recall.defenses & no_sleep) == 0 && sleeper_recall.wake == 0);
+
+        setRandomSeed(70);
+        CHECK(monsterSleep(start));
+        CHECK(kobold.sleep_count == 500 && monsters[immune].sleep_count == 0);
+        CHECK((immune_recall.defenses & no_sleep) != 0);
+        CHECK(messageContains(driver, "Skeleton Orc is unaffected."));
+        CHECK(messageContains(driver, "Kobold falls asleep."));
+
+        dungeonDeleteMonster(immune);
+        py.misc.stealth_factor = 0;
+        for (int remaining = 400; remaining >= 0; remaining -= 100) {
+            setRandomSeed(70);
+            updateMonsters(true);
+            CHECK(kobold.sleep_count == remaining);
+            CHECK(sleeper_recall.wake == (remaining == 0 ? 1 : 0));
+        }
+        CHECK(sleeper_recall.ignore == 4);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-protection-from-evil") {
+        const int attacker = addCombatant(driver, "orc_warrior", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[attacker];
+        const auto evil = config::monsters::defense::CD_EVIL;
+        auto &recall = creature_recall[monster.creature_id];
+        CHECK(monster.lit && (recall.defenses & evil) == 0);
+        py.misc.level = creatures_list[monster.creature_id].level;
+        py.misc.ac = -100;
+        py.flags.protect_evil = 10;
+        const int hp = py.misc.current_hp;
+
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(py.misc.current_hp == hp);
+        CHECK(messageContains(driver, "Orc Warrior is repelled."));
+        CHECK((recall.defenses & evil) != 0);
+
+        py.flags.protect_evil = 0;
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(py.misc.current_hp < hp);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-opens-locked-door" || name == "monster-opens-secret-door") {
+        const bool secret = name == "monster-opens-secret-door";
+        const Coord_t door{start.y, start.x + 1};
+        const Coord_t origin{start.y, start.x + 2};
+        const int door_id = secret ? config::dungeon::objects::OBJ_SECRET_DOOR : config::dungeon::objects::OBJ_CLOSED_DOOR;
+        driver.world.object("item:" + std::to_string(door_id), door.y, door.x, 1);
+        driver.world.monster("orc_warrior", origin.y, origin.x, 500, 0);
+        driver.finalizeFixture();
+        auto &tile = dg.floor[door.y][door.x];
+        const int monster = dg.floor[origin.y][origin.x].creature_id;
+        CHECK(monster > 1 && tile.treasure_id != 0);
+        auto &item = game.treasure.list[tile.treasure_id];
+        CHECK(item.id == door_id && tile.feature_id >= MIN_CLOSED_SPACE);
+
+        setRandomSeed(70);
+        if (!secret) {
+            item.misc_use = 5;
+            updateMonsters(true);
+            CHECK(item.id == door_id && item.misc_use == 0);
+            CHECK(tile.feature_id >= MIN_CLOSED_SPACE);
+            CHECK(dg.floor[origin.y][origin.x].creature_id == monster);
+        }
+
+        updateMonsters(true);
+        CHECK(item.id == config::dungeon::objects::OBJ_OPEN_DOOR);
+        CHECK(tile.feature_id == TILE_CORR_FLOOR && tile.creature_id == 0);
+        CHECK(dg.floor[origin.y][origin.x].creature_id == monster);
+
+        updateMonsters(true);
+        CHECK(tile.creature_id == monster && dg.floor[origin.y][origin.x].creature_id == 0);
+        checkGameInvariants();
+        return true;
+    }
     if (name == "monster-glyph-blocks-and-breaks") {
         const int attacker = addCombatant(driver, "green_mold", 40, 0);
         driver.finalizeFixture();

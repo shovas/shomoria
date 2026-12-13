@@ -131,6 +131,12 @@ add_headless_test(gameplay.cast-mage-book-3 umoria_gameplay_tests cast-mage-book
 add_headless_test(gameplay.cast-mage-book-4 umoria_gameplay_tests cast-mage-book-4)
 add_headless_test(gameplay.monster-multiply-eats-processed-prey umoria_gameplay_tests monster-multiply-eats-processed-prey)
 add_headless_test(gameplay.monster-multiply-eats-pending-prey umoria_gameplay_tests monster-multiply-eats-pending-prey)
+add_headless_test(gameplay.monster-adjacent-sleep-and-wake umoria_gameplay_tests monster-adjacent-sleep-and-wake)
+add_headless_test(gameplay.monster-protection-from-evil umoria_gameplay_tests monster-protection-from-evil)
+add_headless_test(gameplay.monster-opens-locked-door umoria_gameplay_tests monster-opens-locked-door)
+add_headless_test(gameplay.monster-opens-secret-door umoria_gameplay_tests monster-opens-secret-door)
+set_tests_properties(gameplay.monster-adjacent-sleep-and-wake gameplay.monster-protection-from-evil gameplay.monster-opens-locked-door gameplay.monster-opens-secret-door
+    PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.monster-glyph-blocks-and-breaks umoria_gameplay_tests monster-glyph-blocks-and-breaks)
 set_tests_properties(gameplay.monster-glyph-blocks-and-breaks PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.monster-confusing-hands-hit umoria_gameplay_tests monster-confusing-hands-hit)
