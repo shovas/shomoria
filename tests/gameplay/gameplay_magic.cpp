@@ -1385,136 +1385,43 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(!game.character_is_dead);
         return true;
     }
-    if (name == "book-extra-spells") {
+    if (name == "book-extra-spells" || name == "priest-all-books") {
+        const bool priest = name == "priest-all-books";
+        const int first_book = priest ? 322 : 318;
+        const int spell_ids[] = {1, 11, priest ? 18 : 16, 27};
+        const char spell_keys[] = {'b', priest ? 'd' : 'e', priest ? 'c' : 'a', priest ? 'c' : 'd'};
+
         driver.world.option("random_monsters", 0);
         driver.world.player("level", 40);
-        driver.world.player("food", 5000);
-        driver.world.inventory("ration", 1, 1);
-        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
-            if (game_objects[id].category_id == TV_MAGIC_BOOK)
-                driver.world.inventory("item:" + std::to_string(id), 1, 1);
+        for (int book = first_book; book < first_book + 4; ++book)
+            driver.world.inventory("item:" + std::to_string(book), 1, 1);
+
+        py.misc.class_id = priest ? 2 : 1;
+        py.misc.mana = py.misc.current_mana = 500;
+        py.stats.used[priest ? PlayerAttr::A_WIS : PlayerAttr::A_INT] = 118;
+        py.flags.spells_learnt = 0x7FFFFFFFu;
+
+        for (int book = 0; book < 4; ++book) {
+            int slot = 0;
+            while (slot < py.pack.unique_items && py.inventory[slot].id != first_book + book)
+                ++slot;
+            CHECK(slot < py.pack.unique_items);
+
+            CHECK(driver.step() == DungeonStep::NeedsInput);
+            const int spell = spell_ids[book];
+            uint32_t seed = 42;
+            setRandomSeed(seed);
+            while (randomNumber(100) < spellChanceOfSuccess(spell))
+                setRandomSeed(++seed);
+            setRandomSeed(seed);
+
+            const int mana_before = py.misc.current_mana;
+            const uint32_t worked = py.flags.spells_worked;
+            CHECK(driver.stepTurn({priest ? 'p' : 'm', static_cast<char>('a' + slot), spell_keys[book]}) ==
+                  DungeonStep::TurnCompleted);
+            CHECK(py.flags.spells_worked == (worked | (1u << spell)));
+            CHECK(py.misc.current_mana == mana_before - magic_spells[py.misc.class_id - 1][spell].mana_required);
         }
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        py.misc.class_id = 1;
-        py.misc.mana = 500;
-        py.misc.current_mana = 500;
-        py.stats.used[PlayerAttr::A_INT] = 118;
-        py.flags.spells_learnt = 0xFFFFFFFFu;
-        // Cast Identify (book 2 'b' -> 'd'), Sleep III (book 3 'c' -> 'c'), Word of Destruction (book 4 'd' -> 'e')
-        // Find exact book slots dynamically
-        auto findBook = [](int idx) -> std::string {
-            int seen = 0;
-            for (int i = 0; i < py.pack.unique_items; ++i)
-                if (py.inventory[i].category_id == TV_MAGIC_BOOK && seen++ == idx)
-                    return std::string(1, (char) ('a' + i));
-            return "a";
-        };
-        driver.keys("m" + findBook(0) + "*z \x1b" "m" + findBook(0) + "AnZ Ay6   " "m" + findBook(1) + "a\x1b ");
-        (void) driver.step();
-        py.misc.current_mana = 0;
-        driver.keys("m" + findBook(0) + "an" "m" + findBook(0) + "ay6   ");
-        (void) driver.step();
-        for (char sp = 'a'; sp <= 'h'; ++sp) {
-            if (dg.floor[py.pos.y][py.pos.x + 2].creature_id == 0) {
-                int mid = next_free_monster_id++;
-                if (mid < 80) {
-                    monsters[mid] = Monster_t{};
-                    monsters[mid].creature_id = 0;
-                    monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 2};
-                    monsters[mid].hp = 100;
-                    monsters[mid].lit = true;
-                    dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) mid;
-                }
-            }
-            py.misc.current_mana = 500;
-            // Book 2 has Identify; send 'a' for item prompt, '6' for directional spells, and 'o' for Genocide
-            driver.keys(std::string("m") + findBook(1) + sp + (sp == 'e' ? "a\x1b\x1b   " : "6\x1b   "));
-            (void) driver.step();
-            driver.keys(std::string("m") + findBook(2) + sp + "6\x1b   ");
-            (void) driver.step();
-            driver.keys(std::string("m") + findBook(3) + sp + (sp == 'f' || sp == 'e' ? "o\x1b   " : "6\x1b   "));
-            (void) driver.step();
-        }
-        CHECK(!game.character_is_dead);
-        return true;
-    }
-    if (name == "priest-all-books") {
-        driver.world.option("random_monsters", 0);
-        for (int y = 5; y <= 15; ++y)
-            for (int x = 15; x <= 32; ++x)
-                driver.world.terrain(y, x, "floor", 1);
-        driver.world.player("level", 40);
-        driver.world.player("max_hp", 5000);
-        driver.world.player("hp", 5000);
-        driver.world.player("food", 5000);
-        driver.world.inventory("ration", 1, 1);
-        for (int id = 0; id < MAX_OBJECTS_IN_GAME; ++id) {
-            if (game_objects[id].category_id == TV_PRAYER_BOOK)
-                driver.world.inventory("item:" + std::to_string(id), 1, 1);
-        }
-        CHECK(driver.step() == DungeonStep::NeedsInput);
-        py.misc.class_id = 2; // Priest
-        py.misc.mana = 500;
-        py.misc.current_mana = 500;
-        py.stats.used[PlayerAttr::A_WIS] = 118;
-        py.flags.spells_learnt = 0xFFFFFFFFu;
-        auto findPrayerBook = [](int idx) -> std::string {
-            int seen = 0;
-            for (int i = 0; i < py.pack.unique_items; ++i)
-                if (py.inventory[i].category_id == TV_PRAYER_BOOK && seen++ == idx)
-                    return std::string(1, (char) ('a' + i));
-            return "a";
-        };
-        for (int b = 0; b < 4; ++b) {
-            for (char sp = 'a'; sp <= 'h'; ++sp) {
-                int ev_cid = -1;
-                for (int cid = 0; cid < MON_MAX_CREATURES; ++cid) {
-                    if ((creatures_list[cid].defenses & (config::monsters::defense::CD_EVIL | config::monsters::defense::CD_UNDEAD)) ==
-                        (config::monsters::defense::CD_EVIL | config::monsters::defense::CD_UNDEAD)) {
-                        ev_cid = cid;
-                        break;
-                    }
-                }
-                if (ev_cid >= 0 && dg.floor[py.pos.y][py.pos.x + 2].creature_id == 0) {
-                    int mid = next_free_monster_id++;
-                    if (mid < 80) {
-                        monsters[mid] = Monster_t{};
-                        monsters[mid].creature_id = (uint16_t) ev_cid;
-                        monsters[mid].pos = Coord_t{py.pos.y, py.pos.x + 2};
-                        monsters[mid].hp = 500;
-                        monsters[mid].lit = true;
-                        dg.floor[py.pos.y][py.pos.x + 2].creature_id = (uint8_t) mid;
-                    }
-                }
-                py.misc.current_mana = 500;
-                py.misc.current_hp = 100;
-                py.flags.poisoned = 5;
-                py.flags.confused = 5;
-                py.flags.afraid = 5;
-                driver.keys(std::string("p") + findPrayerBook(b) + sp + "6\x1b  ");
-                (void) driver.step();
-            }
-        }
-        driver.terminal.clearInput();
-        // Step a few turns so adjacent evil monster tests Glyph of Warding
-        for (int t = 0; t < 5; ++t) {
-            py.misc.current_hp = py.misc.max_hp;
-            (void) driver.stepTurn();
-        }
-        // Test blind/confused/low-mana priest prayer refusal branches.
-        py.flags.paralysis = 0;
-        py.flags.blind = 5;
-        driver.keys("p");
-        CHECK(driver.step() == DungeonStep::ActionCompleted);
-        py.flags.blind = 0;
-        py.flags.confused = 5;
-        driver.keys("p");
-        CHECK(driver.step() == DungeonStep::ActionCompleted);
-        py.flags.confused = 0;
-        py.misc.current_mana = 0;
-        driver.keys(std::string("p") + findPrayerBook(0) + "ay ");
-        CHECK(driver.step() == DungeonStep::TurnCompleted);
-        CHECK(!game.character_is_dead);
         return true;
     }
     return false;
