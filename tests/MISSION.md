@@ -697,16 +697,15 @@ mission active. The current evidence establishes progress toward it.
   return, and three sub-ray returns never taken in 281 `lookRay` calls.
   A systematic sweep (batch sixteen, below) covered the diagonal first
   ray, the empty-window return, and the sub-ray returns. The second
-  centre ray (301-302) and the opaque-next-window find (443) resisted
-  the sweep, including focused centre and wall-tile phases: both need
-  the ESC pause key to land on a specific window find, which the
-  upfront input queue cannot align reliably. The illegal-coordinate
-  guard at 467-469 is defensive: internal callers only pass
-  `0 <= y <= x` windows.
+  centre ray (301-302) and the opaque-next-window find (443) initially
+  resisted the sweep; clearing the mock input queue before each
+  focused look (batch seventeen) aligned the ESC pause key and covered
+  both. The illegal-coordinate guard at 467-469 is defensive: internal
+  callers only pass `0 <= y <= x` windows.
 - Store remainder: the fixed-cost display's negative arm (its sole
-  caller stores the positive price first) and the sell-haggle equality
-  acceptance (asking exactly one above the counter), the latter
-  reachable in principle but dependent on the counter's random step.
+  caller stores the positive price first). The sell-haggle equality
+  acceptance was covered in batch seventeen by calibrating the ask to
+  exactly one above the counter (514 against a 513 counter).
 - No exclusions have been applied and no production changes were made
   for this audit. The mission's remaining work is therefore either the
   look sweep above, a coverage-exclusion decision for the proven
@@ -733,6 +732,32 @@ mission active. The current evidence establishes progress toward it.
   coverage-exclusion decision for the proven defensive lines, or
   production changes to remove dead defensive code — none of which
   should be undertaken merely to chase the percentage.
+
+### Seventeenth coverage batch
+
+- Re-reviewing the audit's "reachable in principle" remainder found
+  three more lines worth targeted tests. Clearing the mock terminal
+  queue before each look aligns the ESC pause key: shallow-angle
+  centre looks now cover the second centre ray (301-302), and a
+  granite-first/floor-object ray row covers the opaque-next-window
+  find (443). A calibrated exact-counter sale (ask 514 against a 513
+  counter at seed 70) covers the sell-haggle equality acceptance
+  (748-749).
+- The `getlogin` fallback lines were also re-examined: glibc returns a
+  login name from utmp even after `setsid()` in this environment, so
+  those lines remain environment-bound (covered only where utmp is
+  absent) and no test was added for them.
+- All 937 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,744 of 15,834 lines (99.43%). The
+  report in `/tmp/umoria-audit-batch17/` records 5 newly executed
+  lines: 3 in `dungeon_los.cpp` and 2 in `store.cpp`.
+- There are 90 lines left, all in the audit's defensive or
+  environment-bound categories (treasure defaults 15, UI I/O 11,
+  inventory UI 9, monster/spell defaults 7 each, save-close failures
+  6, and the proven-unreachable LOS corner and illegal-coordinate
+  guard). No further reachable lines are known; chasing the rest
+  would need fault injection or production changes to dead code.
 
 ### Fifteenth coverage batch
 
