@@ -140,6 +140,15 @@ run, use the sanitizer configuration in the [test guide](README.md).
   sites; 99.65% executed, 74.29% taken at least once), and
   `src/game_save.cpp` (795 lines, 774 branch sites; 97.42%
   executed, 62.27% taken at least once).
+- Production diff vs `upstream/master` (15 `src/` files):
+  terminal-backend refactor (new `terminal.h`, `terminal_curses.cpp`;
+  curses I/O moved out of `ui_io.cpp`; new `input.cpp`/`input.h` for
+  Shift-keypad decoding) plus independent correctness fixes (history
+  cursor clamp off-by-one in `character.cpp`; spell list shift/erase
+  off-by-one in `player.cpp`; `stringToNumber` robustness in
+  `helpers.cpp`; `store_last_increment` widened int16→int32 in
+  `store.cpp`; `[[noreturn]]` on `exitProgram`/`abortProgram`/
+  `endGame`).
 - The fresh-copy normal-mode run froze a baseline for the ctest
   step: elapsed 8.27s, peak RSS 19.2 MB, read 3.7 MB, write
   25.4 MB.
