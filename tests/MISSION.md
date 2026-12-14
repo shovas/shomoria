@@ -622,3 +622,39 @@ mission active. The current evidence establishes progress toward it.
   unreachable because its sole caller stores the positive price first).
   Next, exercise the remaining monster and spell routines and the
   treasure and line-of-sight edges.
+
+### Fourteenth coverage batch
+
+- Monster attacks now cover every sustained-stat message, paralysis
+  resist/apply/already-paralyzed outcomes, stealing the last gold piece,
+  disenchanting a wielded weapon, confusing hands extending a confused
+  monster and recording sleep immunity, a four-attack creature, melee
+  and spell kills recorded in recall deaths, one attack while resting,
+  only-magic recall learning, aggravate waking a sleeper, instant stun
+  recovery for a Balrog, skipping a dead monster record, and an
+  object-only death drop preserving the recalled treasure count.
+- Directional spells now cover wall-terminated rays, lit sleep and
+  polymorph immunities, a winning creature resisting speed and genocide
+  (plus cancelling genocide), lethal dispel, turn-undead resistance,
+  the slow-poison floor, destruction replacing objects, doors replacing
+  an object, the enchantment reroll above the limit, experience loss
+  across a level boundary for both spell traditions, mapping marking a
+  door, fireball maximum range and treasure recall, minimum breath
+  damage, and teleport search widening its ring.
+- Movement and rendering now cover field-marking a visible door when
+  stepping beside it, clearing temporary light when running without
+  printing the player, seam-highlighted magma symbols, and both score
+  file open failures.
+- All 921 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,716 of 15,834 lines (99.25%). The
+  report in `/tmp/umoria-audit-batch14/` records 68 newly executed
+  lines: 33 in `spells.cpp`, 26 in `monster.cpp`, 5 in `scores.cpp`, and
+  4 in `dungeon.cpp`. `scores.cpp` now has full line coverage.
+- There are 118 lines left, led by monsters (16), treasure (15),
+  dungeon line of sight (13), inventory UI (11), and UI I/O (11); most
+  of the remainder is defensive defaults (invalid switch arms, the
+  illegal-coordinate guard, passwd/setuid environment failures, and
+  save-file close failures). Next, pick off the remaining reachable
+  edges (unknown monster spells, breath treasure recall, wall-to-mud
+  range, and allocation defaults) and document the rest.
