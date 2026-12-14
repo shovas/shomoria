@@ -325,11 +325,12 @@ add_headless_test(gameplay.monster-cast-unknown-spell umoria_gameplay_tests mons
 add_headless_test(gameplay.monster-multiply-at-capacity umoria_gameplay_tests monster-multiply-at-capacity)
 add_headless_test(gameplay.spell-breath-treasure-recall umoria_gameplay_tests spell-breath-treasure-recall)
 add_headless_test(gameplay.spell-wall-to-mud-range umoria_gameplay_tests spell-wall-to-mud-range)
+add_headless_test(gameplay.look-sweep umoria_gameplay_tests look-sweep)
 add_headless_test(gameplay.dungeon-allocate-unknown-type umoria_gameplay_tests dungeon-allocate-unknown-type)
 set_tests_properties(
     gameplay.monster-cast-after-death gameplay.monster-dies-in-wall gameplay.monster-boundary-wall-block gameplay.monster-cast-unknown-spell
     gameplay.monster-multiply-at-capacity gameplay.spell-breath-treasure-recall
-    gameplay.spell-wall-to-mud-range gameplay.dungeon-allocate-unknown-type PROPERTIES LABELS "headless;gameplay")
+    gameplay.spell-wall-to-mud-range gameplay.dungeon-allocate-unknown-type gameplay.look-sweep PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.dungeon-tile-symbols umoria_gameplay_tests dungeon-tile-symbols)
 add_headless_test(gameplay.score-open-failure umoria_gameplay_tests score-open-failure)
 add_headless_test(gameplay.movement-light-door-and-run umoria_gameplay_tests movement-light-door-and-run)

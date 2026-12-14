@@ -637,6 +637,119 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         changeCharacterName();
         return true;
     }
+    if (name == "look-sweep") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        config::options::highlight_seams = true;
+        // Open a lit floor area around the player (farther east for the
+        // sight-limit windows) and sweep one object through it, looking
+        // in every direction from each position.
+        for (int y = start.y - 6; y <= start.y + 16; ++y)
+            for (int x = start.x - 4; x <= start.x + 22; ++x) {
+                auto &tile = dg.floor[y][x];
+                tile.feature_id = TILE_CORR_FLOOR;
+                tile.permanent_light = true;
+                tile.temporary_light = false;
+                tile.treasure_id = 0;
+            }
+        dg.floor[start.y][start.x].creature_id = 1;
+        const int object_id = popt();
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), game.treasure.list[object_id]);
+
+        message_ready_to_print = false;
+        driver.keys("5" + std::string(200, ' '));
+        look();
+        CHECK(messageContains(driver, "You see nothing of interest."));
+        // ESC is queued after each direction below: it is the pause key
+        // that makes lookSee report a find and abort the scan.
+
+        bool aborted = false;
+        auto note_abort = [&]() {
+            for (const auto &message : driver.snapshot().messages)
+                aborted = aborted || message.find("--Aborting look--") != std::string::npos;
+        };
+
+        for (char direction : {'1', '3', '6', '9'}) {
+            for (int dy = -6; dy <= 16; ++dy)
+                for (int dx = -4; dx <= 20; ++dx) {
+                    if (dy == 0 && dx == 0)
+                        continue;
+                    auto &tile = dg.floor[start.y + dy][start.x + dx];
+                    tile.treasure_id = (uint8_t) object_id;
+                    message_ready_to_print = false;
+                    driver.keys(std::string(1, direction) + ESCAPE + std::string(100, ' '));
+                    look();
+                    note_abort();
+                    tile.treasure_id = 0;
+                }
+        }
+        for (int dy = -6; dy <= 16; ++dy)
+            for (int dx = -4; dx <= 20; ++dx) {
+                if (dy == 0 && dx == 0)
+                    continue;
+                auto &tile = dg.floor[start.y + dy][start.x + dx];
+                tile.treasure_id = (uint8_t) object_id;
+                message_ready_to_print = false;
+                driver.keys(std::string("5") + ESCAPE + std::string(100, ' '));
+                look();
+                note_abort();
+                tile.treasure_id = 0;
+            }
+        // Objects on wall tiles can be found while scanning for the next
+        // window past an opaque tile.
+        for (int dy = -6; dy <= 16; ++dy) {
+            auto &tile = dg.floor[start.y + dy][start.x + 18];
+            tile.feature_id = TILE_GRANITE_WALL;
+            tile.permanent_light = true;
+            tile.treasure_id = (uint8_t) object_id;
+            for (char direction : {'6', '5'}) {
+                message_ready_to_print = false;
+                driver.keys(std::string(1, direction) + ESCAPE + std::string(100, ' '));
+                look();
+                note_abort();
+            }
+            tile.treasure_id = 0;
+            tile.feature_id = TILE_CORR_FLOOR;
+        }
+        // Focused centre looks at shallow angles (each repeated once so a
+        // leftover ESC from a previous direction prompt cannot skip it).
+        for (int dy : {-2, -1, 1, 2})
+            for (int dx = 1; dx <= 5; ++dx) {
+                auto &tile = dg.floor[start.y + dy][start.x + dx];
+                tile.treasure_id = (uint8_t) object_id;
+                for (int attempt = 0; attempt < 2; ++attempt) {
+                    message_ready_to_print = false;
+                    driver.keys(std::string("5") + ESCAPE + std::string(100, ' '));
+                    look();
+                    note_abort();
+                }
+                tile.treasure_id = 0;
+            }
+        // Objects on wall tiles outside the room, in rows the ray windows
+        // enter through an opaque first tile.
+        for (int dy : {-8, -7, 17, 18})
+            for (int dx = 5; dx <= 15; dx += 5) {
+                auto &tile = dg.floor[start.y + dy][start.x + dx];
+                const auto original_feature = tile.feature_id;
+                tile.feature_id = TILE_GRANITE_WALL;
+                tile.permanent_light = true;
+                tile.treasure_id = (uint8_t) object_id;
+                for (char direction : {'6', '3', '9', '5'})
+                    for (int attempt = 0; attempt < 2; ++attempt) {
+                        message_ready_to_print = false;
+                        driver.keys(std::string(1, direction) + ESCAPE + std::string(100, ' '));
+                        look();
+                        note_abort();
+                    }
+                tile.treasure_id = 0;
+                tile.feature_id = original_feature;
+            }
+        CHECK(aborted);
+        dg.floor[start.y][start.x + 1].treasure_id = (uint8_t) object_id;
+        config::options::highlight_seams = false;
+        checkGameInvariants();
+        return true;
+    }
     if (name == "dungeon-allocate-unknown-type") {
         driver.finalizeFixture();
         driver.terminal.autoPaginate(true);
