@@ -658,3 +658,34 @@ mission active. The current evidence establishes progress toward it.
   save-file close failures). Next, pick off the remaining reachable
   edges (unknown monster spells, breath treasure recall, wall-to-mud
   range, and allocation defaults) and document the rest.
+
+### Fifteenth coverage batch
+
+- Monster coverage now reaches a boundary wall blocking a move and
+  attack, an unknown spell cast, allocation failure at capacity for
+  both empty and cannibalised multiply targets, acting again after a
+  lethal spell, and dying while digging out of rock. Breath treasure
+  recall and the wall-to-mud maximum range are covered, as is wearing
+  a torch stack with a full pack and an occupied light slot.
+- A small-terminal CLI run reports "Screen too small for moria." and
+  exits 1, and the curses backend put/text calls abort at the
+  bottom-right corner like the existing move failure.
+- All 933 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,734 of 15,834 lines (99.37%). The
+  report in `/tmp/umoria-audit-batch15/` records 18 newly executed
+  lines: 9 in `monster.cpp`, 2 each in `spells.cpp`, `dungeon.cpp`,
+  `ui_inventory.cpp`, and `terminal_curses.cpp`, and 1 in `main.cpp`.
+  `dungeon.cpp` now has full line coverage.
+- There are 100 lines left, led by treasure (15) and dungeon line of
+  sight (13). Inspection shows the remainder is defensive or
+  environment-bound: treasure switch defaults and the enchantment
+  bonus floor, the impossible steep-slope corner in `los()`, look-ray
+  sub-windows, the illegal-coordinate guard, passwd/setuid and
+  save-close failures, invalid equipment/category defaults, the
+  Wrong-screen sentinel, recall movement fallbacks in the
+  all-movement mask, generation defaults, curses window-allocation
+  failure, and the post-`startMoria` return in `main()`. Next, do a
+  final categorisation audit of these 100 lines (with gcov branch
+  data for the look rays) and decide explicitly whether any warrant
+  source or harness changes, rather than forcing them.
