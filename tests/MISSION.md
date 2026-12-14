@@ -564,3 +564,27 @@ mission active. The current evidence establishes progress toward it.
   identification (13), player (13), and UI I/O (13). Next, exercise the
   remaining monster and spell routines, store haggling edges, inventory
   submenu paths, and treasure generation branches.
+
+### Twelfth coverage batch
+
+- Dungeon-symbol identification now covers every printing ASCII object
+  description, including the quote, dollar, ampersand, semicolon, caret,
+  and pipe entries and the seam-highlighting vein description.
+- Treasure coverage drives a projectile counter rollover at `SHRT_MAX`
+  and a magical-ability chance capped at the maximum base magic value.
+- Inventory rendering covers oversized descriptions that force the
+  leftmost column, a wielded item heavy enough to report "Just lifting",
+  a ring placed on an empty left hand while the right hand is full, the
+  lowercase right-hand ring choice, an aborted drop-all of a stack, and
+  replacing a cursed head item, which reports the "wielding" wording.
+- All 867 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,591 of 15,834 lines (98.47%).
+  The report in `/tmp/umoria-audit-batch12/` records 23 newly executed
+  lines: 13 in `identification.cpp`, 8 in `ui_inventory.cpp`, and 2 in
+  `treasure.cpp`. `identification.cpp` now has full line coverage.
+- There are 243 lines left, led by monsters (42), spells (42), stores
+  (33), inventory UI (25), treasure (15), dungeon line of sight (13),
+  player (13), and UI I/O (13). Next, exercise the remaining monster and
+  spell effects, store haggling edges, and the last inventory submenu
+  paths.
