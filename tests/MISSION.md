@@ -679,8 +679,9 @@ mission active. The current evidence establishes progress toward it.
   delete-before-place arm (its guard requires an empty tile); the
   post-`startMoria` return; and the spell-switch defaults in
   `mage_spells.cpp`/`player_pray.cpp`.
-- Environment-bound remainder: passwd/getlogin fallbacks and
-  setuid/setgid failures in `ui_io.cpp`, save-file
+- Environment-bound remainder: setuid/setgid failures in `ui_io.cpp`
+  (the getlogin/passwd fallbacks were covered in batch eighteen via a
+  mount-namespace child with utmp hidden), save-file
   fclose/ungetc/ferror injections in `game_save.cpp`, the curses
   window-allocation failure, the equipment-slot label default, and the
   disenchant slot roll's default.
@@ -758,6 +759,31 @@ mission active. The current evidence establishes progress toward it.
   6, and the proven-unreachable LOS corner and illegal-coordinate
   guard). No further reachable lines are known; chasing the rest
   would need fault injection or production changes to dead code.
+
+### Eighteenth coverage batch
+
+- The getlogin/passwd fallback lines in `ui_io.cpp` (18-19, 521-523,
+  528, 585) are covered by a unit test that forks a child into a
+  private user/mount namespace with utmp hidden (and, in a second
+  phase, an unlisted uid), asserting the pwdb-derived default name,
+  the "X" default, and the resulting `~` expansion behaviour. Where
+  namespaces are unavailable the child reports a skip and the test
+  passes vacuously. The child flushes gcov data via `exit()` (with
+  leak checking disabled) so coverage is recorded.
+- All 938 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,751 of 15,834 lines (99.48%). The
+  report in `/tmp/umoria-audit-batch18/` records the 7 newly executed
+  lines, all in `ui_io.cpp`.
+- There are 83 lines left. Every remaining line is now in a proven
+  defensive or environment-bound category: treasure defaults (15,
+  bounded by roll ranges and template subcategory ranges), inventory
+  UI defaults (9), monster/spell defaults (7 each), save-close and
+  setuid/setgid fault injection (6 + 4), the LOS corner equality and
+  illegal-coordinate guard (5), generation defaults (4), recall
+  fallbacks (4), and assorted single defensive arms. This is the
+  practical ceiling for scenario-based line coverage; anything further
+  needs fault injection, coverage exclusions, or dead-code removal.
 
 ### Fifteenth coverage batch
 
