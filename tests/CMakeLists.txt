@@ -318,6 +318,18 @@ add_headless_test(gameplay.spell-map-area-door-mark umoria_gameplay_tests spell-
 add_headless_test(gameplay.spell-fireball-range-and-treasure-recall umoria_gameplay_tests spell-fireball-range-and-treasure-recall)
 add_headless_test(gameplay.spell-fireball-minimum-player-damage umoria_gameplay_tests spell-fireball-minimum-player-damage)
 add_headless_test(gameplay.spell-teleport-player-widening umoria_gameplay_tests spell-teleport-player-widening)
+add_headless_test(gameplay.monster-cast-after-death umoria_gameplay_tests monster-cast-after-death)
+add_headless_test(gameplay.monster-dies-in-wall umoria_gameplay_tests monster-dies-in-wall)
+add_headless_test(gameplay.monster-boundary-wall-block umoria_gameplay_tests monster-boundary-wall-block)
+add_headless_test(gameplay.monster-cast-unknown-spell umoria_gameplay_tests monster-cast-unknown-spell)
+add_headless_test(gameplay.monster-multiply-at-capacity umoria_gameplay_tests monster-multiply-at-capacity)
+add_headless_test(gameplay.spell-breath-treasure-recall umoria_gameplay_tests spell-breath-treasure-recall)
+add_headless_test(gameplay.spell-wall-to-mud-range umoria_gameplay_tests spell-wall-to-mud-range)
+add_headless_test(gameplay.dungeon-allocate-unknown-type umoria_gameplay_tests dungeon-allocate-unknown-type)
+set_tests_properties(
+    gameplay.monster-cast-after-death gameplay.monster-dies-in-wall gameplay.monster-boundary-wall-block gameplay.monster-cast-unknown-spell
+    gameplay.monster-multiply-at-capacity gameplay.spell-breath-treasure-recall
+    gameplay.spell-wall-to-mud-range gameplay.dungeon-allocate-unknown-type PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.dungeon-tile-symbols umoria_gameplay_tests dungeon-tile-symbols)
 add_headless_test(gameplay.score-open-failure umoria_gameplay_tests score-open-failure)
 add_headless_test(gameplay.movement-light-door-and-run umoria_gameplay_tests movement-light-door-and-run)
@@ -352,7 +364,7 @@ add_headless_test(gameplay.game-start-level-transition umoria_gameplay_tests gam
 set_tests_properties(gameplay.game-store-maintenance-boundary gameplay.game-start-eof-save gameplay.game-start-eof-save-failure gameplay.game-start-wizard-decline gameplay.game-start-dead-save gameplay.game-regeneration-overflow gameplay.game-start-level-transition PROPERTIES LABELS "headless;gameplay")
 foreach (scenario turn-action color monochrome prompts timeouts input-exhaustion memory-terminal-edges game-driver-edges inventory-render equipment-render inventory-selection equipment-selection inventory-drop inventory-drop-stack-all inventory-drop-stack-one
         equipment-takeoff equipment-takeoff-cursed equipment-unwield equipment-unwield-cursed equipment-unwield-empty death-tomb death-winner death-winner-female death-record-file death-record-screen death-record-inventory death-save death-record-retry look-blind look-image look-empty
-        treasure-magic-counters inventory-long-descriptions inventory-ring-left-empty inventory-ring-hand-right inventory-drop-stack-abort equipment-replace-cursed-head inventory-uppercase-weights-header inventory-takeoff-from-inventory-screen inventory-flip-equipment-and-drop inventory-drop-uppercase-decline inventory-takeoff-uppercase-decline inventory-wear-resume-empty-header inventory-equipment-resume-empty-header
+        treasure-magic-counters inventory-long-descriptions inventory-ring-left-empty inventory-ring-hand-right inventory-drop-stack-abort equipment-replace-cursed-head inventory-uppercase-weights-header inventory-takeoff-from-inventory-screen inventory-flip-equipment-and-drop inventory-drop-uppercase-decline inventory-takeoff-uppercase-decline inventory-wear-resume-empty-header inventory-equipment-resume-empty-header inventory-wear-stack-pack-full
         look-object look-monster look-unlit-monster search-toggle map-blind map-no-light map-locate-cancel heroism-timers quit-cancel quit-confirmed previous-message free-actions menus status-once turn-status-expiration turn-rest-expiration turn-light-ignition word-recall-up word-recall-down interrupt step-budget level-change level-change-down stairs-invalid-up stairs-invalid-down exit empty-save truncated-header incompatible-save)
     add_headless_test(headless.${scenario} umoria_headless_tests ${scenario})
 endforeach ()
@@ -487,7 +499,7 @@ if (UNIX AND UMORIA_PTY_TESTS)
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --columns 79 --expect "Screen too small for moria." --exit-code 1 -- "$<TARGET_FILE:umoria_terminal_tests>" color)
     set_tests_properties(terminal.narrow-screen PROPERTIES LABELS "terminal" TIMEOUT 25)
-    foreach (scenario backend-fail-move backend-fail-unread-overflow)
+    foreach (scenario backend-fail-move backend-fail-put backend-fail-text backend-fail-unread-overflow)
         add_test(NAME terminal.${scenario} COMMAND "${PYTHON_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
             --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
@@ -547,6 +559,11 @@ if (UNIX AND UMORIA_PTY_TESTS)
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         --exit-code 255 --expect "Game seed must be a decimal number"
         -- "$<TARGET_FILE:umoria>" -s 4294967297)
+    add_test(NAME cli.small-terminal COMMAND "${PYTHON_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
+        --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        --rows 10 --columns 40 --exit-code 1 --expect "Screen too small for moria." -- "$<TARGET_FILE:umoria>")
+    set_tests_properties(cli.small-terminal PROPERTIES LABELS "terminal;cli" TIMEOUT 25)
     add_test(NAME cli.score-open-failure COMMAND "${PYTHON_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/terminal/run_pty.py"
         --resources "${CMAKE_BINARY_DIR}/umoria" --fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"

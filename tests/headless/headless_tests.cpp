@@ -219,6 +219,43 @@ static void test(const std::string &name) {
         CHECK(py.inventory[PlayerEquipment::Head].flags & config::treasure::flags::TR_CURSED);
         CHECK(messageContains(driver, "wielding"));
         CHECK(messageContains(driver, "appears to be cursed"));
+    } else if (name == "inventory-wear-stack-pack-full") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int torch_id = -1;
+        for (int i = 0; i < MAX_OBJECTS_IN_GAME; ++i)
+            if (game_objects[i].category_id == TV_LIGHT && game_objects[i].sub_category_id == ITEM_GROUP_MIN) {
+                torch_id = i;
+                break;
+            }
+        CHECK(torch_id >= 0);
+        const int dagger_id = WorldBuilder::itemId("dagger");
+        py.pack.weight = 0;
+        for (int i = 0; i < PlayerEquipment::Wield - 1; ++i) {
+            inventoryItemCopyTo(dagger_id, py.inventory[i]);
+            py.pack.weight += py.inventory[i].weight;
+        }
+        auto &stack = py.inventory[PlayerEquipment::Wield - 1];
+        inventoryItemCopyTo(torch_id, stack);
+        stack.items_count = 2;
+        stack.misc_use = 50;
+        py.pack.weight += stack.weight * stack.items_count;
+        py.pack.unique_items = PlayerEquipment::Wield;
+
+        auto &lit = py.inventory[PlayerEquipment::Light];
+        inventoryItemCopyTo(torch_id, lit);
+        lit.items_count = 1;
+        lit.misc_use = 100;
+        py.equipment_count = 1;
+        py.pack.weight += lit.weight;
+
+        driver.keys(std::string(1, (char) ('a' + PlayerEquipment::Wield - 1)) + ESCAPE + ESCAPE);
+        inventoryExecuteCommand('w');
+
+        CHECK(messageContains(driver, "You will have to drop something first."));
+        CHECK(py.inventory[PlayerEquipment::Light].misc_use == 100);
+        CHECK(stack.items_count == 2 && py.pack.unique_items == PlayerEquipment::Wield);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
     } else if (name == "inventory-uppercase-weights-header") {
         driver.world.inventory("ration", 1, 1);
         CHECK(driver.step() == DungeonStep::NeedsInput);

@@ -637,6 +637,22 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         changeCharacterName();
         return true;
     }
+    if (name == "dungeon-allocate-unknown-type") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto count_objects = [&]() {
+            int count = 0;
+            for (int y = 0; y < dg.height; ++y)
+                for (int x = 0; x < dg.width; ++x)
+                    count += dg.floor[y][x].treasure_id != 0;
+            return count;
+        };
+        const int before = count_objects();
+        setRandomSeed(1);
+        dungeonAllocateAndPlaceObject([](int) { return true; }, 99, 1);
+        CHECK(count_objects() == before);
+        return true;
+    }
     if (name == "dungeon-tile-symbols") {
         driver.finalizeFixture();
         driver.terminal.autoPaginate(true);

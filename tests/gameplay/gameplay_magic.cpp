@@ -860,6 +860,30 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(messageContains(driver, "bright flash"));
         return true;
     }
+    if (name == "spell-breath-treasure-recall") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("giant_white_centipede", start.y, start.x + 1, 1, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 1].creature_id];
+        monster.lit = true;
+        const int creature_id = monster.creature_id;
+        const int monster_id = dg.floor[start.y][start.x + 1].creature_id;
+        creature_recall[creature_id].movement |= (3u << config::monsters::move::CM_TR_SHIFT);
+        spellBreath(Coord_t{start.y, start.x + 1}, monster_id, 50, MagicSpellFlags::Fire, "flames");
+        CHECK(dg.floor[start.y][start.x + 1].creature_id == 0);
+        CHECK((creature_recall[creature_id].movement & config::monsters::move::CM_TREASURE) == (3u << config::monsters::move::CM_TR_SHIFT));
+        return true;
+    }
+    if (name == "spell-wall-to-mud-range") {
+        driver.world.option("random_monsters", 0);
+        for (int x = start.x; x <= start.x + 25; ++x)
+            driver.world.terrain(start.y, x, "floor", 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        CHECK(!spellWallToMud(start, 6));
+        return true;
+    }
     if (name == "spell-sleep-lit-immune") {
         driver.world.option("random_monsters", 0);
         driver.world.monster("skeleton_orc", start.y, start.x + 2, 20, 10);

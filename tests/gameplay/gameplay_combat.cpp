@@ -544,6 +544,129 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(monsters[monster_id].creature_id == 0);
         return true;
     }
+    if (name == "monster-cast-after-death") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("kobold", start.y, start.x + 3, 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        driver.terminal.autoPaginate(true);
+        const int monster_id = dg.floor[start.y][start.x + 3].creature_id;
+        CHECK(monster_id > 1);
+        const Coord_t origin{start.y, start.x + 3};
+        const int creature_id = monsters[monster_id].creature_id;
+        creatures_list[creature_id].spells = config::monsters::spells::CS_FREQ | config::monsters::spells::CS_SER_WND;
+        monsters[monster_id].lit = true;
+        // Harmless melee (eat-food attack against an empty pack) so only
+        // the spell can kill the player during the five moves.
+        creatures_list[creature_id].damage[0] = 210;
+        int kills = 0;
+        for (uint32_t seed = 1; seed <= 1000 && kills < 10; ++seed) {
+            game.character_is_dead = false;
+            dg.generate_new_level = false;
+            py.misc.current_hp = 0;
+            py.misc.saving_throw = -100;
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != origin.y || monster.pos.x != origin.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = origin;
+            dg.floor[origin.y][origin.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            monster.speed = 5;
+            monster.lit = true;
+            setRandomSeed(seed);
+            updateMonsters(true);
+            kills += game.character_is_dead ? 1 : 0;
+        }
+        // Repeated kills guarantee the monster acts again after a lethal
+        // cast on an earlier move of some trial (dead-cast and
+        // dead-attack guards), not only on the final move.
+        CHECK(kills >= 10);
+        CHECK(game.character_is_dead);
+        return true;
+    }
+    if (name == "monster-dies-in-wall") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("kobold", start.y, start.x + 2, 100, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.terminal.autoPaginate(true);
+        const int monster_id = dg.floor[start.y][start.x + 2].creature_id;
+        CHECK(monster_id > 1);
+        auto &monster = monsters[monster_id];
+        monster.hp = 1;
+        monster.speed = 3;
+        monster.sleep_count = 0;
+        for (int y = monster.pos.y - 1; y <= monster.pos.y + 1; ++y)
+            for (int x = monster.pos.x - 1; x <= monster.pos.x + 1; ++x)
+                dg.floor[y][x].feature_id = TILE_GRANITE_WALL;
+        updateMonsters(true);
+        CHECK(monsters[monster_id].hp <= 0);
+        CHECK(dg.floor[monster.pos.y][monster.pos.x].creature_id == 0);
+        CHECK(messageContains(driver, "scream muffled by rock"));
+        return true;
+    }
+    if (name == "monster-boundary-wall-block") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        dg.floor[py.pos.y][py.pos.x].feature_id = TILE_BOUNDARY_WALL;
+        const int initial_hp = py.misc.current_hp;
+        setRandomSeed(70);
+        updateMonsters(true);
+        // The boundary tile stops the kobold's move (and its attack).
+        CHECK(py.misc.current_hp == initial_hp);
+        CHECK(monsters[monster_id].pos.x == py.pos.x + 1);
+        dg.floor[py.pos.y][py.pos.x].feature_id = TILE_CORR_FLOOR;
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-cast-unknown-spell") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        const int initial_hp = py.misc.current_hp;
+        castMonsterSpell(monster_id, 1u << 29);
+        CHECK(messageContains(driver, "cast unknown spell."));
+        CHECK(py.misc.current_hp == initial_hp);
+        return true;
+    }
+    if (name == "monster-multiply-at-capacity") {
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        for (int y = 1; y < dg.height - 1; ++y)
+            for (int x = 1; x < dg.width - 1; ++x) {
+                dg.floor[y][x].feature_id = TILE_CORR_FLOOR;
+                dg.floor[y][x].treasure_id = 0;
+                dg.floor[y][x].creature_id = 0;
+            }
+        dg.floor[py.pos.y][py.pos.x].creature_id = 1;
+        const int balrog_id = WorldBuilder::creatureId("balrog");
+        int origin_id = -1;
+        Coord_t origin{0, 0};
+        for (int y = 1; y < dg.height - 1 && next_free_monster_id < MON_TOTAL_ALLOCATIONS; ++y)
+            for (int x = 1; x < dg.width - 1 && next_free_monster_id < MON_TOTAL_ALLOCATIONS; ++x) {
+                if (dg.floor[y][x].creature_id != 0)
+                    continue;
+                if (!monsterPlaceNew(Coord_t{y, x}, balrog_id, false))
+                    break;
+                origin_id = dg.floor[y][x].creature_id;
+                origin = Coord_t{y, x};
+            }
+        CHECK(next_free_monster_id == MON_TOTAL_ALLOCATIONS);
+        CHECK(origin_id > 1);
+        // From the last-placed Balrog, a valid neighbouring tile always
+        // fails to allocate: empty tiles directly, occupied tiles after
+        // the (non-freeing) removal of the cannibalised target.
+        for (uint32_t seed = 1; seed <= 30; ++seed) {
+            setRandomSeed(seed);
+            CHECK(!monsterMultiply(origin, balrog_id, origin_id));
+        }
+        CHECK(next_free_monster_id == MON_TOTAL_ALLOCATIONS);
+        return true;
+    }
     if (name == "monster-death-object-drop") {
         int monster_id = addCombatant(driver, "kobold", 1, 0);
         driver.enableInvariantChecks();

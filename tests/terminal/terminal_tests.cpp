@@ -142,6 +142,14 @@ static void test(const std::string &name) {
     } else if (name == "backend-fail-move") {
         std::signal(SIGABRT, finishExpectedAbort);
         terminalBackend().moveTo(-1, -1);
+    } else if (name == "backend-fail-put") {
+        std::signal(SIGABRT, finishExpectedAbort);
+        terminalBackend().moveTo(LINES - 1, COLS - 1);
+        terminalBackend().put(TerminalCell{'@'});
+    } else if (name == "backend-fail-text") {
+        std::signal(SIGABRT, finishExpectedAbort);
+        terminalBackend().moveTo(LINES - 1, COLS - 1);
+        terminalBackend().text("x");
     } else if (name == "backend-fail-unread-overflow") {
         std::signal(SIGABRT, finishExpectedAbort);
         for (int i = 0; i < 10000; ++i)
