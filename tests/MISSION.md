@@ -120,6 +120,13 @@ run, use the sanitizer configuration in the [test guide](README.md).
 
 ## Evidence and open work
 
+- `../umoria/AGENTS.md` was re-flowed to the last well-formed version
+  (recovering the qualifiers removed during the size trims) and
+  re-gained the ulimit policy and the execution-discipline
+  reference; it is now 8,629 bytes, so the codified 8,192-byte
+  target warning is accepted (hard budget 10,240); the planned
+  next steps section and the updated instruction links are
+  recorded in the mission.
 - A fresh game-only build completed without Python discovery and registered
   zero CTest cases. A portable test build with no Python or PTY passed all
   763 registered cases. CI now also probes the game-only configuration.
@@ -836,6 +843,10 @@ mission active. The current evidence establishes progress toward it.
   exceed the target; either raise the target or accept the
   warning and keep the progressive-disclosure split (full
   rules in the Copilot instructions).
+- Decision: keep the codified size policy (8,192-byte target,
+  10,240-byte hard budget) and accept the resulting warning;
+  the full rules also live in the Copilot instructions
+  (progressive disclosure).
 - Re-run `knowledge/check_index.py` after the instruction
   link changes.
 
