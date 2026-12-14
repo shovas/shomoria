@@ -34,22 +34,20 @@ references that identify additional required instructions, continuing until
 you have the full applicable instruction set. A document merely cited as
 background or evidence is not automatically an instruction source.
 
-## Commits
+## Version control
 
-Commit after each user prompt that changes files, when Git is available;
-do not create an empty commit when a prompt changes no files. Leave
-unrelated user changes outside the commit. History is for auditing and
-recovery: do not defer a commit over possible mistakes — fix them with a
-follow-up commit or `git revert`. Rewrite history only when the user
-explicitly asks for that rewrite in the current prompt.
-
-Push only when the current prompt explicitly requests that push, and
-always obtain new approval for each push or history rewrite: approval
-from earlier prompts never carries over. Pushes are gated by the
-`pre-push` hook in `.githooks/` (enable once per clone with
-`git config --local core.hooksPath .githooks`); the hook is the sufficient
-gate and never prompts interactively, so do not ask for separate
-confirmation. When a push is authorized, set `UMORIA_ALLOW_GIT_PUSH=1`
-inline on that single command (never export it). Always report the number
-of commits to be pushed before pushing and the number actually pushed
-afterwards; the hook prints both counts.
+- Commit after each user prompt that changes files, when Git is available;
+  do not create an empty commit when a prompt changes no files. Leave
+  unrelated user changes outside the commit.
+- History is for auditing and recovery: do not defer a commit over possible
+  mistakes — fix them with a follow-up commit or `git revert`.
+- Rewrite history or push only when the user explicitly asks. Always obtain
+  new approval for each push or history rewrite: approval from earlier
+  prompts never carries over. Pushes are gated by the `pre-push` hook in
+  `.githooks/` (enable once per clone with
+  `git config --local core.hooksPath .githooks`); the hook is the sufficient
+  gate and never prompts interactively, so do not ask for separate
+  confirmation. When a push is authorized, set `UMORIA_ALLOW_GIT_PUSH=1`
+  inline on that single command (never export it). Always report the number
+  of commits to be pushed before pushing and the number actually pushed
+  afterwards; the hook prints both counts.
