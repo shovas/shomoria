@@ -46,6 +46,12 @@ class Benchmark:
         self.read_bytes = max(self.read_bytes, read_bytes)
         self.write_bytes = max(self.write_bytes, write_bytes)
 
+    def include_children_peak(self):
+        self.peak_rss_kb = max(
+            self.peak_rss_kb,
+            resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+        )
+
     def as_dict(self):
         peak_rss_kb = self.peak_rss_kb
         if peak_rss_kb == 0:

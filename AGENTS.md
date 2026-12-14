@@ -15,14 +15,21 @@ when changing their formats or data. Tooling should log progress continuously
 for realtime monitoring, throttled to at most once per second; errors and
 important state changes are immediate. Parallelize tooling wherever
 possible, exposing `--jobs=N` that defaults to the physical core count and
-is not capped to any maximum. Apply `nice`/`ionice` wherever possible via
-`--nice=N` (default 10) and `--ionice=N` (default 3, idle). Benchmark
-tooling wherever possible (see `tests/benchmark.py`) so runtime, peak
-memory, and storage I/O are always known. Use relative paths everywhere in
-tooling so the content stays moveable and shareable; derive locations from
-the file's own location (`__file__`, CMake variables) instead of hardwiring
-them. If a hardwired path is necessary (e.g. OS interfaces such as `/proc`),
-document it where it is used so a new user is aware of it during
+is not capped to any maximum; use fewer jobs only when the user explicitly
+directs it. Apply `nice`/`ionice` wherever possible via `--nice=N`
+(default 10) and `--ionice=N` (default 3, idle) — each tool applies these by
+default so callers need not pass flags — using platform equivalents where
+native controls are unavailable and reporting unsupported cases rather than
+silently skipping them. Benchmark tooling wherever possible (see
+`tests/benchmark.py`): record elapsed time always and, for material jobs,
+peak memory and storage I/O without disproportionate overhead. Use
+project-relative paths and configurable arguments/environment variables
+everywhere in tooling so the content stays moveable and shareable; derive
+locations from the file's own location (`__file__`, CMake variables)
+instead of hardwiring them. If a hardwired path is necessary (e.g. OS
+interfaces such as `/proc`), document its purpose, how it is selected, and
+how users can override or configure it, and surface required setup in the
+applicable initialization instructions so a new user is aware of it during
 initialization.
 
 ## Instruction discovery
@@ -33,6 +40,26 @@ instructions. At the start of substantive work, read the applicable
 references that identify additional required instructions, continuing until
 you have the full applicable instruction set. A document merely cited as
 background or evidence is not automatically an instruction source.
+
+## Problem solving and automation
+
+Own problems autonomously from investigation to implementation and
+verification within authorized bounds, minimizing human intervention, and
+prioritize correct, measurable results. Challenge assumptions and consider
+alternative hypotheses, perspectives, and unconventional approaches.
+Research existing solutions — online search, GitHub/GitLab, open source,
+docs, papers, knowledge bases, package repositories, man pages, debugging
+and reverse engineering — using available tools. Use scripts, automation,
+instrumentation, and experiments; decompose work into independently
+testable parts; maximize information gained per effort. Distinguish facts,
+inferences, assumptions, and unknowns. Preserve discoveries and learn from
+failures; avoid repeating ineffective approaches. Prefer simple, robust,
+maintainable solutions. Verify by tests, measurements, comparisons, and
+independent evidence; never confuse partial progress with success.
+Continue promising avenues until verified, genuinely blocked, or further
+effort is unjustified; reassess assumptions and change strategies when
+stalled. Report exact blockers, attempts, alternatives, limitations, and
+open issues. Exhaust reasonable avenues, not resources blindly.
 
 ## Reference knowledge
 

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Exercise the public executable through character creation, save, and resume."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from benchmark import Benchmark
 
 HERE = Path(__file__).resolve().parent
 
@@ -18,6 +22,8 @@ def main():
     parser.add_argument('--export-save', type=Path)
     parser.add_argument('--export-resumed-save', type=Path)
     args = parser.parse_args()
+    bench = Benchmark()
+    bench.sample(os.getpid())
     game = args.game.resolve()
     save_name = 'lifecycle.sav'
     runner = [sys.executable, str(HERE / 'run_pty.py'), '--resources', str(game.parent),
@@ -66,6 +72,9 @@ def main():
                 shutil.copytree(work, artifacts, dirs_exist_ok=True)
                 print(f'Lifecycle artifacts retained in {artifacts}', file=sys.stderr)
             raise
+    bench.sample(os.getpid())
+    bench.include_children_peak()
+    print(bench.format("cli_lifecycle"), file=sys.stderr, flush=True)
 
 
 if __name__ == '__main__':

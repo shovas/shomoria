@@ -74,8 +74,12 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     launch = list(command)
     if shutil.which("nice"):
         launch = ["nice", "-n", str(args.nice)] + launch
+    else:
+        print("Note: nice is unavailable on this platform; continuing without priority.", file=sys.stderr)
     if shutil.which("ionice"):
         launch = ["ionice", "-c", str(args.ionice)] + launch
+    else:
+        print("Note: ionice is unavailable on this platform; continuing without I/O priority.", file=sys.stderr)
     process = subprocess.Popen(launch, cwd=work, env=env, stdin=slave,
                                stdout=slave, stderr=slave, start_new_session=True)
     bench = Benchmark()
