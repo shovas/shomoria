@@ -34,6 +34,33 @@ references that identify additional required instructions, continuing until
 you have the full applicable instruction set. A document merely cited as
 background or evidence is not automatically an instruction source.
 
+## Project documentation
+
+Maintain concise, actionable, user-oriented Markdown. The four end-user
+documents in the sibling documentation checkout are maintained as follows:
+
+- `CHANGES.md`: newest-first, timestamped (`YYYY-MM-DD HH:MM:SS ±HHMM`)
+  release-note-ready additions, improvements, fixes, removals, and breaking
+  changes; user-visible outcomes, not development activity. Preserve
+  history; correct material inaccuracies explicitly; omit documentation
+  housekeeping unless meaningful to users.
+- `FEATURES.md`: brief implemented user-facing features and their value,
+  ordered by user relevance; omit implementation details and exhaustive
+  capability lists.
+- `CAPABILITIES.md`: detailed actual technical operations and behaviors,
+  including underlying functionality, scope, limitations, and prerequisites.
+- `DEPENDENCIES.md`: required/optional external software, libraries, tools,
+  projects, services, files, and directories, with acquisition/install/
+  configuration guidance and relevant versions/compatibility; omit standard
+  components unless relevant.
+
+Review affected docs after every meaningful functionality, requirement, or
+behavior change, updating only impacted files. Distinguish implemented,
+experimental, partial, unsupported, and planned; never imply unverified
+support. Keep terminology, claims, versions, and limitations consistent
+with reality and across files. Documentation accuracy is part of task
+completion.
+
 ## Version control
 
 - Commit after each user prompt that changes files, when Git is available;
