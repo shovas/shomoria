@@ -588,3 +588,37 @@ mission active. The current evidence establishes progress toward it.
   player (13), and UI I/O (13). Next, exercise the remaining monster and
   spell effects, store haggling edges, and the last inventory submenu
   paths.
+
+### Thirteenth coverage batch
+
+- Store haggling now covers a sale rejected by every non-general shop, a
+  non-final counteroffer with an ignored empty increment and a negative
+  relative offer, an insult kick from a stingy first ask, the purchase
+  adjustment clamp and increment match, one-gold price clamps on both
+  sides of the counter, a zero shop purse, and buying from the second
+  stock page. The EOF panic-save failure path (missing directory, then
+  ESC to give up) records the panic death cause.
+- Inventory UI now covers an uppercase inventory command with the
+  weighted capacity header, switching from the pack screen to Take off,
+  flipping between pack and equipment while dropping, declining the
+  uppercase verification for drop and takeoff, the resumed wear and
+  takeoff headers when nothing is left, and picker flips that erase a
+  wider equipment list and skip an empty equipment slot.
+- Player coverage is now complete: learning the first of three spells
+  shifts the spell bank, wielding a single arrow forces one blow and
+  spends the arrow, negative weapon damage clamps to zero, and
+  confusing hands leave a sleepless skeleton unaffected while extending
+  an already confused kobold by three turns.
+- All 888 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,648 of 15,834 lines (98.83%). The
+  report in `/tmp/umoria-audit-batch13/` records 57 newly executed
+  lines: 28 in `store.cpp`, 14 in `ui_inventory.cpp`, 13 in
+  `player.cpp`, and 2 in `ui_io.cpp`. `player.cpp` now has full line
+  coverage.
+- There are 186 lines left, led by monsters (42), spells (42), treasure
+  (15), dungeon line of sight (13), inventory UI (11), and UI I/O (11);
+  stores have only 5 left (the fixed-cost display's negative arm is
+  unreachable because its sole caller stores the positive price first).
+  Next, exercise the remaining monster and spell routines and the
+  treasure and line-of-sight edges.
