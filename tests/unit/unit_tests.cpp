@@ -8,7 +8,13 @@
 #include <ctime>
 #ifndef _WIN32
 #include <fcntl.h>
+#include <pwd.h>
+#include <sched.h>
+#include <sys/mount.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
+extern "C" void __lsan_disable(void) __attribute__((weak));
 #endif
 
 static void test(const std::string &name) {
@@ -620,6 +626,95 @@ static void test(const std::string &name) {
     } else if (name == "terminal-exit-message") {
         TerminalExit terminal_exit;
         CHECK(std::strcmp(terminal_exit.what(), "Game requested exit") == 0);
+    } else if (name == "login-fallback") {
+#ifndef _WIN32
+        // Hide utmp in a private mount namespace so getlogin() fails; the
+        // default player name and ~ expansion then fall back to getpwuid().
+        // Where namespaces are unavailable the child reports a skip.
+        auto run_namespace_child = [](int inside_uid, bool resign, std::string &output) {
+            output.clear();
+            int fds[2];
+            if (pipe(fds) != 0)
+                return false;
+            pid_t pid = fork();
+            if (pid == 0) {
+                close(fds[0]);
+                const uid_t real_uid = getuid();
+                const gid_t real_gid = getgid();
+                if (unshare(CLONE_NEWUSER | CLONE_NEWNS) != 0)
+                    _exit(42);
+                if (FILE *map_file = fopen("/proc/self/setgroups", "w")) {
+                    (void) fputs("deny", map_file);
+                    fclose(map_file);
+                }
+                char map_buffer[64];
+                const int map_len = snprintf(map_buffer, sizeof(map_buffer), "%d %d 1", inside_uid, (int) real_uid);
+                FILE *map_file = fopen("/proc/self/uid_map", "w");
+                if (map_file == nullptr || fwrite(map_buffer, 1, (size_t) map_len, map_file) != (size_t) map_len)
+                    _exit(42);
+                fclose(map_file);
+                const int gid_len = snprintf(map_buffer, sizeof(map_buffer), "%d %d 1", inside_uid, (int) real_gid);
+                map_file = fopen("/proc/self/gid_map", "w");
+                if (map_file == nullptr || fwrite(map_buffer, 1, (size_t) gid_len, map_file) != (size_t) gid_len)
+                    _exit(42);
+                fclose(map_file);
+                if (mount("tmpfs", "/run", "tmpfs", 0, nullptr) != 0)
+                    _exit(42);
+                if (resign && (setgid((gid_t) inside_uid) != 0 || setuid((uid_t) inside_uid) != 0))
+                    _exit(42);
+                char name_buffer[PLAYER_NAME_SIZE] = {};
+                getDefaultPlayerName(name_buffer);
+                char expanded[256] = {};
+                bool tilde_ok = tilde("~/login-fallback.txt", expanded);
+                std::string payload = std::string(name_buffer) + "\n" + expanded + "\n" + (tilde_ok ? "1" : "0") + "\n" + std::to_string((int) getuid());
+                ssize_t ignored = write(fds[1], payload.data(), payload.size());
+                (void) ignored;
+                if (__lsan_disable != nullptr)
+                    __lsan_disable();
+                exit(0); // flushes gcov data in instrumented builds; _exit would lose it
+            }
+            if (pid < 0)
+                return false;
+            close(fds[1]);
+            char read_buffer[256];
+            ssize_t count = 0;
+            while ((count = read(fds[0], read_buffer, sizeof(read_buffer))) > 0)
+                output.append(read_buffer, (size_t) count);
+            close(fds[0]);
+            int status = 0;
+            if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                return false;
+            return true;
+        };
+        auto fields_of = [](const std::string &output) {
+            // Returns {name, expanded, tilde_ok, uid} split by newlines.
+            const size_t first_newline = output.find('\n');
+            const size_t second_newline = first_newline == std::string::npos ? std::string::npos : output.find('\n', first_newline + 1);
+            const size_t third_newline = second_newline == std::string::npos ? std::string::npos : output.find('\n', second_newline + 1);
+            if (third_newline == std::string::npos)
+                return std::vector<std::string>{};
+            return std::vector<std::string>{output.substr(0, first_newline), output.substr(first_newline + 1, second_newline - first_newline - 1),
+                                            output.substr(second_newline + 1, third_newline - second_newline - 1), output.substr(third_newline + 1)};
+        };
+        std::string output;
+        if (run_namespace_child(0, false, output)) {
+            const auto fields = fields_of(output);
+            CHECK(fields.size() == 4);
+            const passwd *pw = getpwuid((uid_t) std::stoi(fields[3]));
+            CHECK(pw != nullptr);
+            CHECK(fields[0] == pw->pw_name);
+            CHECK(fields[1] == std::string(pw->pw_dir) + "/login-fallback.txt");
+            CHECK(fields[2] == "1");
+        }
+        // With an unlisted uid there is no passwd entry: the name falls
+        // back to "X" and ~ expansion fails.
+        if (getpwuid(12345) == nullptr && run_namespace_child(12345, true, output)) {
+            const auto fields = fields_of(output);
+            CHECK(fields.size() == 4);
+            CHECK(fields[0] == "X");
+            CHECK(fields[2] == "0");
+        }
+#endif
     } else if (name == "check-helper-errors") {
         bool caught = false;
         try {

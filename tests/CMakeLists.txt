@@ -10,7 +10,7 @@ endif ()
 target_compile_options(umoria_unit_tests PRIVATE ${UMORIA_TEST_WARNING_FLAGS})
 set(unit_scenarios rng dice bits numbers strings keypad geometry visibility scores clock player-magic game-core player-stat-tables inventory-core game-run-tables data-tables terminal-exit-message check-helper-errors)
 if (NOT WIN32)
-    list(APPEND unit_scenarios paths)
+    list(APPEND unit_scenarios paths login-fallback)
 endif ()
 foreach (scenario ${unit_scenarios})
     add_test(NAME unit.${scenario} COMMAND "${CMAKE_COMMAND}"
