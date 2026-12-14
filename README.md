@@ -106,7 +106,7 @@ sanitizers, and coverage instructions, or use the tiered test runner:
 ## Historical Documents
 
 Most of the original document files included in the Umoria 5.6 sources have
-been placed in the [historical](historical) directory. You will even find the
+been placed in the [historical](historical/README.md) directory. You will even find the
 old CHANGELOG, which tracks all code changes made between versions 4.81 and
 5.5.2 (1987-2008). If you'd like to learn more on the development history of
 Umoria, these can make for interesting reading.

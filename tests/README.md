@@ -163,7 +163,7 @@ Use `interrupt` to model an asynchronous keypress, without sleeps.
 - `headless/`: portable screen, prompt, bounded-step, and diagnostic tests; runner.
 - `terminal/`: real curses input and rendering, CLI smoke tests, and a save/resume lifecycle that checks persisted state.
 - `scenarios/`: reusable command scripts, including a deliberate diagnostic failure.
-- `fixtures/`: ASCII maps and a synthetic versioned save; see their README.
+- `fixtures/`: ASCII maps and a synthetic versioned save; see [their README](fixtures/README.md).
 - `support/`: driver, validated world builders, memory terminal, fixed clock, fixtures, and process isolation.
 
 Use a fresh process per scenario: globals and hidden static state remain in the
