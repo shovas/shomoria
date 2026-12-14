@@ -512,3 +512,26 @@ mission active. The current evidence establishes progress toward it.
   (19), and UI I/O (19). Next, exercise the remaining store inventory
   pricing branches, the heavy-crossbow throw path, and recall speed and
   memory text.
+
+### Tenth coverage batch
+
+- A store pricing scenario exercises every buy-price helper, including
+  unidentified and damaged weapons, armor, ammo, potions, rings, wands,
+  staves, and digging tools. It also checks the zero-cost refusal, the
+  one-gold race-adjustment clamp, minimum-versus-maximum inflation, the
+  full-store stack match, and group-stack merging with cost recalculation.
+- The crossbow scenario now verifies that the light and heavy crossbows
+  are actually wielded before throwing, so the heavy-crossbow damage and
+  distance branch runs. It also throws a dagger into a blocked, occupied
+  tile and checks that the item disappears. A new edge scenario covers
+  the minimum-weight fallback and an unrecognized bow missile mode.
+- All 856 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,529 of 15,834 lines (98.07%).
+  The report in `/tmp/umoria-audit-batch10/` records 41 newly executed
+  lines: 22 in `store_inventory.cpp` and 19 in `player_throw.cpp`.
+  Both files now have full line coverage.
+- There are 305 lines left, led by monsters (42), spells (42), stores
+  (33), inventory UI (33), recall (24), UI I/O (19), treasure (17), and
+  mage spells (15). Next, exercise recall movement and kill descriptions,
+  the remaining UI I/O branches, and treasure drop and description paths.
