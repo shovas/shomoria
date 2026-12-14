@@ -127,6 +127,22 @@ run, use the sanitizer configuration in the [test guide](README.md).
   target warning is accepted (hard budget 10,240); the planned
   next steps section and the updated instruction links are
   recorded in the mission.
+- A fresh clone at `/home/umoria/tmp/opencode/umoria-fresh` (branch
+  `tests`) passed `--mode quick` (44 checks, 100%) in 18.45s including
+  setup/cleanup (budget 60s; the ≤10s preference note fired) and
+  `--mode normal` (938 tests, 100%) in 8.77s (budget 5min); no
+  hardwired paths to the original location were found in source
+  files.
+- Branch data (`gcov -b -c`) for the high-risk files from the
+  existing coverage build: `src/store.cpp` (639 lines,
+  581 branch sites; 99.66% executed, 72.63% taken at
+  least once), `src/monster.cpp` (1059 lines, 1128 branch
+  sites; 99.65% executed, 74.29% taken at least once), and
+  `src/game_save.cpp` (795 lines, 774 branch sites; 97.42%
+  executed, 62.27% taken at least once).
+- The fresh-copy normal-mode run froze a baseline for the ctest
+  step: elapsed 8.27s, peak RSS 19.2 MB, read 3.7 MB, write
+  25.4 MB.
 - A fresh game-only build completed without Python discovery and registered
   zero CTest cases. A portable test build with no Python or PTY passed all
   763 registered cases. CI now also probes the game-only configuration.
