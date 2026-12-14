@@ -637,6 +637,90 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         changeCharacterName();
         return true;
     }
+    if (name == "look-centre-second-ray") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        config::options::highlight_seams = true;
+        for (int y = start.y - 6; y <= start.y + 16; ++y)
+            for (int x = start.x - 4; x <= start.x + 22; ++x) {
+                auto &tile = dg.floor[y][x];
+                tile.feature_id = TILE_CORR_FLOOR;
+                tile.permanent_light = true;
+                tile.temporary_light = false;
+                tile.treasure_id = 0;
+            }
+        dg.floor[start.y][start.x].creature_id = 1;
+        const int object_id = popt();
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), game.treasure.list[object_id]);
+        bool aborted = false;
+        // Shallow-angle positions in each quadrant: the second centre ray
+        // covers the mirror half of each quadrant before the next
+        // quadrant's first ray is tried.
+        const int positions[][2] = {{3, -1}, {2, -1}, {4, -1}, {3, -2}, {5, -1}, {5, -2}, {6, -2},  {8, -3}, {-3, -1}, {-5, -2},
+                                    {1, 3},  {2, 3},  {1, 5},  {2, 5},  {-1, 3}, {-2, 4}, {-4, -2}, {6, -1}, {10, -2}, {12, -3}};
+        for (const auto &position : positions) {
+            auto &tile = dg.floor[start.y + position[0]][start.x + position[1]];
+            tile.treasure_id = (uint8_t) object_id;
+            driver.terminal.clearInput();
+            message_ready_to_print = false;
+            driver.keys(std::string("5") + ESCAPE + std::string(100, ' '));
+            look();
+            aborted = aborted || messageContains(driver, "--Aborting look--");
+            tile.treasure_id = 0;
+        }
+        CHECK(aborted);
+        dg.floor[start.y][start.x + 1].treasure_id = (uint8_t) object_id;
+        config::options::highlight_seams = false;
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "look-opaque-window-find") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        config::options::highlight_seams = true;
+        for (int y = start.y - 6; y <= start.y + 16; ++y)
+            for (int x = start.x - 4; x <= start.x + 22; ++x) {
+                auto &tile = dg.floor[y][x];
+                tile.feature_id = TILE_CORR_FLOOR;
+                tile.permanent_light = true;
+                tile.temporary_light = false;
+                tile.treasure_id = 0;
+            }
+        dg.floor[start.y][start.x].creature_id = 1;
+        const int object_id = popt();
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), game.treasure.list[object_id]);
+        bool aborted = false;
+        // Ray rows 8-9 south start at x=16/18 within sight range. Put an
+        // opaque granite tile first in the row and a floor object tile
+        // next: the scan advances past the opaque tile and finds the
+        // object while looking for the next window.
+        for (int dy : {8, 9}) {
+            const int wall_dx = dy == 8 ? 16 : 18;
+            auto &wall = dg.floor[start.y + dy][start.x + wall_dx];
+            wall.feature_id = TILE_GRANITE_WALL;
+            wall.permanent_light = true;
+            for (int dx = wall_dx + 1; dx <= wall_dx + 2; ++dx) {
+                auto &tile = dg.floor[start.y + dy][start.x + dx];
+                tile.feature_id = TILE_CORR_FLOOR;
+                tile.permanent_light = true;
+                tile.treasure_id = (uint8_t) object_id;
+                for (char direction : {'6', '3', '5'}) {
+                    driver.terminal.clearInput();
+                    message_ready_to_print = false;
+                    driver.keys(std::string(1, direction) + ESCAPE + std::string(100, ' '));
+                    look();
+                    aborted = aborted || messageContains(driver, "--Aborting look--");
+                }
+                tile.treasure_id = 0;
+            }
+            wall.feature_id = TILE_CORR_FLOOR;
+        }
+        CHECK(aborted);
+        dg.floor[start.y][start.x + 1].treasure_id = (uint8_t) object_id;
+        config::options::highlight_seams = false;
+        checkGameInvariants();
+        return true;
+    }
     if (name == "look-sweep") {
         driver.finalizeFixture();
         driver.terminal.autoPaginate(true);

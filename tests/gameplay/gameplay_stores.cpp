@@ -444,6 +444,41 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "store-sell-haggle-exact-counter") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 100);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        py.inventory[0].cost = 1000;
+        const int item_id = py.inventory[0].id;
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        store.good_purchases = 0;
+        store.insults_counter = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 800;
+        owner.min_inflate = 100;
+        owner.max_inflate = 180;
+        owner.haggles_per = 10;
+        owner.max_insults = 5;
+        setRandomSeed(70);
+        // After the 1240 ask the counter rises to 513; asking exactly one
+        // more (514) makes the raised counter meet the ask, so the sale
+        // settles at the player's price.
+        driver.keys(std::string("sa1240\n514\n") + ESCAPE);
+        storeEnter(0);
+
+        CHECK(py.misc.au == 614);
+        CHECK(py.pack.unique_items == 0);
+        CHECK(store.unique_items_counter == 1 && store.inventory[0].item.id == item_id);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "store-sell-insult-kick") {
         driver.world.inventory("ration", 1, 1);
         driver.world.player("gold", 100);

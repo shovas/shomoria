@@ -325,6 +325,11 @@ add_headless_test(gameplay.monster-cast-unknown-spell umoria_gameplay_tests mons
 add_headless_test(gameplay.monster-multiply-at-capacity umoria_gameplay_tests monster-multiply-at-capacity)
 add_headless_test(gameplay.spell-breath-treasure-recall umoria_gameplay_tests spell-breath-treasure-recall)
 add_headless_test(gameplay.spell-wall-to-mud-range umoria_gameplay_tests spell-wall-to-mud-range)
+add_headless_test(gameplay.look-centre-second-ray umoria_gameplay_tests look-centre-second-ray)
+add_headless_test(gameplay.look-opaque-window-find umoria_gameplay_tests look-opaque-window-find)
+add_headless_test(gameplay.store-sell-haggle-exact-counter umoria_gameplay_tests store-sell-haggle-exact-counter)
+set_tests_properties(
+    gameplay.look-centre-second-ray gameplay.look-opaque-window-find gameplay.store-sell-haggle-exact-counter PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.look-sweep umoria_gameplay_tests look-sweep)
 add_headless_test(gameplay.dungeon-allocate-unknown-type umoria_gameplay_tests dungeon-allocate-unknown-type)
 set_tests_properties(
