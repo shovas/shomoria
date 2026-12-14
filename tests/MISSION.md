@@ -535,3 +535,32 @@ mission active. The current evidence establishes progress toward it.
   (33), inventory UI (33), recall (24), UI I/O (19), treasure (17), and
   mage spells (15). Next, exercise recall movement and kill descriptions,
   the remaining UI I/O branches, and treasure drop and description paths.
+
+### Eleventh coverage batch
+
+- Four mage scenarios cast Stinking Cloud, Identify, Sleep III, and Word
+  of Destruction through the real spell-book and spell-selection menus.
+  Together they cover the remaining reachable mage spell switch arms; the
+  final `default` arm is documented as unreachable.
+- A recall scenario builds targeted monster memories and creature data to
+  cover unknown-monster movement wording, the slow and fast speed adverbs,
+  attack-only and magic-only movement, animal kills, singular experience,
+  breath resistance, multi-entry weaknesses, awareness thresholds, frequent
+  treasure carriers, clamped attack descriptions and damage types,
+  experience-draining attacks, and warm-blooded sleepless creatures. It
+  also exercises wizard initialization without a spell frequency and the
+  attack-only "known" check. Only the two movement fallbacks that cannot be
+  reached because their flags belong to the all-movement mask remain.
+- UI I/O coverage now clips an over-wide string, erases a pending message
+  line, handles a Ctrl-R redraw during key input, and repositions an
+  over-long confirmation prompt.
+- All 861 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,568 of 15,834 lines (98.32%).
+  The report in `/tmp/umoria-audit-batch11/` records 39 newly executed
+  lines: 13 in `mage_spells.cpp`, 20 in `recall.cpp`, and 6 in `ui_io.cpp`.
+- There are 266 lines left, led by monsters (42), spells (42), stores
+  (33), inventory UI (33), treasure (17), dungeon line of sight (13),
+  identification (13), player (13), and UI I/O (13). Next, exercise the
+  remaining monster and spell routines, store haggling edges, inventory
+  submenu paths, and treasure generation branches.
