@@ -61,6 +61,37 @@ effort is unjustified; reassess assumptions and change strategies when
 stalled. Report exact blockers, attempts, alternatives, limitations, and
 open issues. Exhaust reasonable avenues, not resources blindly.
 
+## Efficient execution modes
+
+Recurring automation (tests, validation, diagnostics, benchmarks, sweeps)
+must support `--mode quick|normal|full` (or equivalent), defaulting to
+`normal`; each mode is independently runnable, preferably nested without
+duplicate execution:
+
+- **Quick** (≤60s, preferably ≤10s): automatic targeted development checks
+  as needed, prioritizing changed functionality, critical invariants,
+  smoke/critical paths, common failures, and representative samples. Do
+  not run the entire Quick tier if targeted checks suffice.
+- **Normal** (≤5min): Quick plus broader functionality, edges, regression,
+  integration, and diverse/deeper samples when significant/shared changes,
+  accumulated modifications, or regression risk warrant it; routine and
+  pre-commit validation.
+- **Full** (unrestricted): comprehensive tests, exhaustive/extended sweeps,
+  stress and expensive checks for releases, major changes, and audits;
+  complete unless explicitly constrained. For testing/validation, run Full
+  **only** on explicit user request — never via hooks, commits, pre-push,
+  fallback, or indirect triggers. Generic test/verify requests do not
+  authorize Full.
+
+Budgets include setup and cleanup. Select the smallest sufficient scope by
+risk, failure-detection value, and cost. Never auto-escalate tiers or test
+merely because a step or commit occurred; seek meaningful new information.
+Report incomplete coverage at budget limits; if Normal is insufficient,
+report the uncertainty and continue productive work rather than running
+Full. Verify mode budgets under representative conditions. Classify new
+tests by explicit metadata, cost, and importance, and periodically
+rebalance.
+
 ## Reference knowledge
 
 The sibling documentation checkout maintains persistent project memory in

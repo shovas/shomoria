@@ -328,6 +328,15 @@ def main() -> int:
             executed.append(f"coverage: gcov {tot_pct:.2f}%")
 
     elapsed = round(time.monotonic() - started, 2)
+    budgets = {"quick": 60, "normal": 300}
+    if args.mode == "quick" and elapsed > 10:
+        print(f"Note: quick took {elapsed}s including setup/cleanup (preferred <=10s, budget 60s).", file=sys.stderr)
+    if args.mode in budgets and elapsed > budgets[args.mode]:
+        print(
+            f"Budget exceeded: mode={args.mode} duration={elapsed}s budget={budgets[args.mode]}s including "
+            "setup/cleanup; coverage at the budget limit is incomplete — prefer targeted checks.",
+            file=sys.stderr,
+        )
     print(f"Runner complete: mode={args.mode} jobs={args.jobs} duration={elapsed}s checks={executed}")
     return 0
 

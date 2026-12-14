@@ -54,7 +54,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-dir', type=Path, default=ROOT / 'build-test')
     parser.add_argument('--seed', type=int, default=42)
-    parser.add_argument('--cases', type=int, default=100)
+    parser.add_argument('--mode', choices=('quick', 'normal', 'full'), default='normal',
+                        help='case-count preset (quick=10, normal=100, full=500); explicit --cases wins')
+    parser.add_argument('--cases', type=int, default=None)
     parser.add_argument('--start-index', type=int, default=0)
     parser.add_argument('--max-actions', type=int, default=12)
     parser.add_argument('--timeout', type=float, default=2)
@@ -64,6 +66,8 @@ def main():
     parser.add_argument('--ionice', type=int, default=3)
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
+    if args.cases is None:
+        args.cases = {'quick': 10, 'normal': 100, 'full': 500}[args.mode]
     if args.seed < 0 or args.start_index < 0 or args.cases < 1 or not 2 <= args.max_actions <= 64 or args.shrink_budget < 0 or args.jobs < 1:
         parser.error('seed/index/budget must be nonnegative, cases and jobs positive, and max-actions between 2 and 64')
     if not math.isfinite(args.timeout) or args.timeout <= 0:
