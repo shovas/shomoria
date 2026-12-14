@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import sys
+from benchmark import format_totals
 from scenario_execution import ROOT, ScenarioExecutor
 
 def main():
@@ -34,6 +35,7 @@ def main():
         result = executor.run_script(sys.stdin.read(), args.map or ROOT / 'tests/fixtures/corridor.txt')
     sys.stdout.buffer.write(result.stdout)
     sys.stderr.buffer.write(result.stderr)
+    print(format_totals("scenario", executor.benchmark_totals), file=sys.stderr, flush=True)
     if result.artifacts:
         print(json.dumps({'artifacts': str(result.artifacts)}), file=sys.stderr)
     return 0 if result.code == 0 else 1

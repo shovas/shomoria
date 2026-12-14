@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 
+from benchmark import Benchmark
 from progress_log import ThrottledProgress
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,15 +88,18 @@ def run_step(cmd: list[str], nice_val: int | None, ionice_cls: int | None, env: 
     print("+", " ".join(full_cmd), flush=True)
     progress = ThrottledProgress()
     started = time.monotonic()
+    bench = Benchmark()
     proc = subprocess.Popen(full_cmd, cwd=ROOT, env=env)
     try:
         while proc.poll() is None:
+            bench.sample(proc.pid)
             elapsed = int(time.monotonic() - started)
             progress.emit(f"still running: {cmd[0]} (elapsed {elapsed}s)")
             time.sleep(0.05)
     except KeyboardInterrupt:
         proc.terminate()
         raise
+    progress.emit(bench.format(cmd[0]), force=True)
     if proc.returncode != 0:
         raise subprocess.CalledProcessError(proc.returncode, full_cmd)
 

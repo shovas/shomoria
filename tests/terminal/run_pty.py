@@ -11,9 +11,13 @@ import shutil
 import signal
 import struct
 import subprocess
+import sys
 import tempfile
 import termios
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from benchmark import Benchmark
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--resources', required=True)
@@ -74,6 +78,7 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
         launch = ["ionice", "-c", str(args.ionice)] + launch
     process = subprocess.Popen(launch, cwd=work, env=env, stdin=slave,
                                stdout=slave, stderr=slave, start_new_session=True)
+    bench = Benchmark()
     os.close(slave)
     transcript = bytearray()
     deadline = time.monotonic() + 15
@@ -84,6 +89,7 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     output_offset = 0
     try:
         while True:
+            bench.sample(process.pid)
             if time.monotonic() >= deadline:
                 timed_out = True
                 os.killpg(process.pid, signal.SIGKILL)
@@ -124,6 +130,7 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
         os.close(master)
+    print(bench.format(command[0]), file=sys.stderr, flush=True)
     output = transcript.decode('utf-8', errors='replace')
     failures = []
     if timed_out:

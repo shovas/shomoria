@@ -122,7 +122,8 @@ def main():
         return 1
     print(json.dumps({'event': 'passed', 'seed': args.seed, 'start_index': args.start_index,
                       'cases': args.cases, 'families': counts, 'replay': True,
-                      'seconds': round(time.monotonic() - started, 3)}), flush=True)
+                      'seconds': round(time.monotonic() - started, 3),
+                      'benchmark': executor.benchmark_totals}), flush=True)
     return 0
 
 if __name__ == '__main__':

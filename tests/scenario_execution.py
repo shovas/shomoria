@@ -6,7 +6,10 @@ import platform
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import uuid
+from benchmark import Benchmark
 from scenario_format import compile_scenario, load_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,6 +99,8 @@ class ScenarioExecutor:
         self.timeout = timeout
         self.nice = nice
         self.ionice = ionice
+        self._benchmark_lock = threading.Lock()
+        self.benchmark_totals = {"calls": 0, "seconds": 0.0, "peak_rss_kb": 0, "read_bytes": 0, "write_bytes": 0}
         self.program = self.build / 'tests/umoria_scenario_runner'
         if not self.program.exists():
             self.program = self.program.with_suffix('.exe')
@@ -118,15 +123,46 @@ class ScenarioExecutor:
         shutil.copyfile(selected_map, work / 'scenario-map.txt')
         (work / 'scenario.txt').write_text(commands, encoding='utf-8')
 
+    def _accumulate_benchmark(self, bench):
+        totals_sample = bench.as_dict()
+        with self._benchmark_lock:
+            totals = self.benchmark_totals
+            totals["calls"] += 1
+            totals["seconds"] = round(totals["seconds"] + totals_sample["seconds"], 3)
+            totals["peak_rss_kb"] = max(totals["peak_rss_kb"], totals_sample["peak_rss_kb"])
+            totals["read_bytes"] += totals_sample["read_bytes"]
+            totals["write_bytes"] += totals_sample["write_bytes"]
+
     def run_process(self, work):
+        bench = Benchmark()
+        process = subprocess.Popen(
+            wrap_priority([str(self.program), 'scenario-map.txt', 'scenario.txt'], self.nice, self.ionice),
+            cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stop_sampling = threading.Event()
+
+        def sample_loop():
+            while not stop_sampling.wait(0.01):
+                bench.sample(process.pid)
+
+        sampler = threading.Thread(target=sample_loop, daemon=True)
+        sampler.start()
+        timed_out = False
         try:
-            process = subprocess.run(wrap_priority([str(self.program), 'scenario-map.txt', 'scenario.txt'], self.nice, self.ionice),
-                cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=self.timeout)
-            return RunResult(process.returncode, process.stdout, process.stderr)
-        except subprocess.TimeoutExpired as error:
-            output = error.stdout or b''
+            stdout, stderr = process.communicate(timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            process.kill()
+            stdout, stderr = process.communicate()
+        finally:
+            stop_sampling.set()
+            sampler.join()
+        bench.sample(process.pid)
+        self._accumulate_benchmark(bench)
+        if timed_out:
+            output = stdout or b''
             output += (json.dumps({'error': 'Scenario timed out'}) + '\n').encode()
-            return RunResult(1, output, error.stderr or b'')
+            return RunResult(1, output, stderr or b'')
+        return RunResult(process.returncode, stdout, stderr)
 
     def run_document(self, document, base_dir=None, persist_failure=True, artifact_dir=None):
         return self._run(document=document, base_dir=base_dir, persist_failure=persist_failure, artifact_dir=artifact_dir)
