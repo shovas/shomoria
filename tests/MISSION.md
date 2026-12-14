@@ -127,8 +127,8 @@ run, use the sanitizer configuration in the [test guide](README.md).
   target warning is accepted (hard budget 10,240); the planned
   next steps section and the updated instruction links are
   recorded in the mission.
-- A fresh clone at `/home/umoria/tmp/opencode/umoria-fresh` (branch
-  `tests`) passed `--mode quick` (44 checks, 100%) in 18.45s including
+- A fresh clone at a separate path (branch `tests`) passed
+  `--mode quick` (44 checks, 100%) in 18.45s including
   setup/cleanup (budget 60s; the ≤10s preference note fired) and
   `--mode normal` (938 tests, 100%) in 8.77s (budget 5min); no
   hardwired paths to the original location were found in source
@@ -142,9 +142,8 @@ run, use the sanitizer configuration in the [test guide](README.md).
   executed, 62.27% taken at least once).
 - The full per-file branch table for all `src/` files (from
   `gcov -b -c` on
-  `build-coverage-audit/CMakeFiles/umoria_core.dir/src/*.gcno`)
-  is in the scratch report directory
-  `/home/umoria/tmp/opencode/branch-audit-all`.
+  `build-coverage-audit/CMakeFiles/umoria_core.dir/src/*.gcno`);
+  the table is regenerable scratch (not a repository input).
 - Production diff vs `upstream/master` (15 `src/` files):
   terminal-backend refactor (new `terminal.h`, `terminal_curses.cpp`;
   curses I/O moved out of `ui_io.cpp`; new `input.cpp`/`input.h` for
