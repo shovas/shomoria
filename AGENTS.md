@@ -4,7 +4,7 @@ Read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For
 test-harness work, also read
 [the current mission](tests/MISSION.md#current-mission-for-full-coverage) and
 [the test guide](tests/README.md); record verified milestones/open work in
-the mission. Keep packaging (`PKGBUILD`, `umoria.spec`) and normal builds
+the mission. Keep packaging (`PKGBUILD`, `umoria.spec`) and builds
 upstream-compatible. Sibling `../umoria_review/` knowledge/Copilot
 instructions apply here when present. Use
 [scenario](tests/SCENARIOS.md) and [fixture](tests/fixtures/README.md)
@@ -27,18 +27,22 @@ override) at initialization.
 instructions. At substantive work's start, read applicable `AGENTS.md`,
 `CLAUDE.md`, and similar files, then follow references identifying
 additional required instructions until the full set is assembled.
-Background/evidence citations aren't instruction sources.
+Background/evidence citations aren't instruction sources. Before beginning
+work, read and follow `../umoria_review/docs/AGENT_EXECUTION_DISCIPLINE.md`
+when that sibling checkout is present; its requirements apply continuously
+throughout planning, investigation, implementation, testing, and strategic
+reassessment.
 
 ## Problem solving and automation
 
 Own problems autonomously (investigation to verified implementation,
 authorized bounds, minimal intervention); prioritize correct, measurable
 results. Challenge assumptions; consider alternatives/unconventional
-approaches. Research existing solutions (search, code hosts, OSS, docs,
+approaches. Research existing solutions (search, hosts, OSS, docs,
 papers, KBs, packages, man pages, debugging/RE). Use scripts/automation/
 instrumentation/experiments; decompose into testable parts; maximize
 information/effort. Distinguish facts/inferences/assumptions/unknowns;
-preserve discoveries, learn from failures, avoid repeating ineffective
+preserve discoveries/learn from failures; avoid repeating ineffective
 approaches; prefer simple, robust, maintainable solutions. Verify by
 tests, measurements, comparisons, independent evidence — never confuse
 partial progress with success. Continue until verified, blocked, or
@@ -57,8 +61,7 @@ nested/no duplicates:
   representative samples); skip full Quick if targeted suffice.
 - **Normal** (≤5min): Quick plus broader functionality, edges,
   regression, integration, diverse/deeper samples when
-  significant/shared/accumulated change or risk warrants; routine
-  pre-commit validation.
+  significant/shared/accumulated change or risk warrants.
 - **Full** (unrestricted): comprehensive/exhaustive/stress/expensive
   checks for releases, major changes, audits; complete unless explicitly
   constrained. Testing/validation Full **only** on explicit user
@@ -67,15 +70,15 @@ nested/no duplicates:
 
 Budgets include setup/cleanup; smallest sufficient scope by risk/value/
 cost. Never auto-escalate or test merely because a step/commit occurred —
-seek meaningful new information. Report incomplete coverage at limits; if
-Normal is insufficient, report uncertainty and continue productively, not
-Full. Verify budgets representatively. Classify new tests by metadata/
-cost/importance; periodically rebalance.
+seek new information. Report incomplete coverage at limits; if Normal is
+insufficient, report uncertainty and continue productively, not Full.
+Verify budgets. Classify new tests by metadata/cost/
+importance; periodically rebalance.
 
 ## Efficient testing
 
 Techniques: change/dependency/caller/downstream-based and risk-based
-selection (critical/complex/problematic/high-impact);
+selection (critical/complex/problematic);
 regressions/known edges; seeded random/rotating samples; stratification
 (format/version/size/engine/type); statistical sizing (confidence/
 failure-rate/population/cost); positional (start/middle/end/even/
@@ -92,23 +95,22 @@ category, root-cause, permanent regression. Track cumulative/
 underrepresented coverage; distinguish code/input/
 behavioral coverage from statistical confidence (sampled ≠ exhaustive);
 exhaustive tests stay in Full. Cache unchanged fixtures/inventories/
-extracts/intermediates/reference outputs (invalidate on relevant change);
-deduplicate equivalent inputs/tests preserving variation (generator logs
-distinct samples/duplicates); small unit fixtures + sampled real-world
-integration data; batch/reuse initialized resources, avoid repeated
-startup/extraction/traversal/loading; safe bounded concurrency (CPU/RAM/
+extracts/intermediates/reference outputs;
+deduplicate equivalent inputs/tests preserving variation; small unit fixtures + sampled real-world
+integration data; batch/reuse resources, avoid repeated
+startup/extraction/traversal/loading; bounded concurrency (CPU/RAM/
 storage), caching, incremental runs; profile without weakening
-assertions; avoid rerunning unchanged verified behavior without reason.
+assertions; avoid rerunning unchanged verified behavior.
 Report mode/duration/executed/skipped/results/failures/coverage, passing
-vs untested. Maximize reproducible confidence/prevention per resource.
+vs untested. Maximize reproducible confidence/prevention.
 
 ## Reference knowledge
 
-Sibling `../umoria_review/knowledge/` is persistent project memory. At
+Sibling `../umoria_review/knowledge/` holds project memory. At
 substantive work's start consult its `INDEX.md`; identify direct/
 synonymous/indirect/adjacent topics; read relevant summaries/topics, then
 verify against originals — never rely on memory/summaries alone.
-Targeted search/partial reads only. On
+On
 discovering/applying facts, update indexes/docs, correct stale claims,
 identify unindexed material (`knowledge/check_index.py`).
 
@@ -141,7 +143,7 @@ consistent with reality and across files. Accuracy is part of completion.
 - Rewrite history or push only when the user explicitly asks. Always obtain
   new approval for each push or history rewrite: approval from earlier
   prompts never carries over. Pushes are gated by the `pre-push` hook in
-  `.githooks/` (enable per clone: `git config --local core.hooksPath
+  `.githooks/` (enable: `git config --local core.hooksPath
   .githooks`); the hook is the sufficient
   gate and never prompts interactively — no separate confirmation needed.
   When a push is authorized, set `UMORIA_ALLOW_GIT_PUSH=1`
