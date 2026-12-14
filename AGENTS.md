@@ -10,12 +10,15 @@ when changing their formats or data.
 
 ## Commits
 
-At the end of each prompt, commit the changes made for that prompt once they
-are ready. Skip the commit if a significant issue remains unresolved or if
-there are no changes to commit. Leave unrelated user changes outside the
-commit. Report any significant issue that prevented committing.
+Commit after each user prompt that changes files, when Git is available;
+do not create an empty commit when a prompt changes no files. Leave
+unrelated user changes outside the commit. History is for auditing and
+recovery: do not defer a commit over possible mistakes — fix them with a
+follow-up commit or `git revert`. Rewrite history only when the user
+explicitly asks for that rewrite in the current prompt.
 
-Push only when the current prompt explicitly requests that push; approval
+Push only when the current prompt explicitly requests that push, and
+always obtain new approval for each push or history rewrite: approval
 from earlier prompts never carries over. Pushes are gated by the
 `pre-push` hook in `.githooks/` (enable once per clone with
 `git config --local core.hooksPath .githooks`); the hook is the sufficient
