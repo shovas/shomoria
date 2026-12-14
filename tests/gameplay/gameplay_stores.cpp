@@ -357,6 +357,143 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         }
         return true;
     }
+    if (name == "store-item-value-branches") {
+        storeInitializeOwners();
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        auto &owner = store_owners[0];
+        const uint8_t player_race = py.misc.race_id;
+
+        auto makeItem = [](int id) {
+            Inventory_t item{};
+            inventoryItemCopyTo(id, item);
+            item.items_count = 1;
+            return item;
+        };
+
+        // Identified weapons and armor with negative bonuses are worthless.
+        Inventory_t weapon = makeItem(29); // dagger
+        itemIdentifyAsStoreBought(weapon);
+        weapon.to_hit = -1;
+        CHECK(storeItemValue(weapon) == 0);
+
+        Inventory_t armor = makeItem(103); // soft leather armor
+        itemIdentifyAsStoreBought(armor);
+        armor.to_ac = -1;
+        CHECK(storeItemValue(armor) == 0);
+
+        // Unknown ammo uses the base template cost; identified damaged ammo is worthless.
+        Inventory_t ammo = makeItem(80); // arrow
+        CHECK(!spellItemIdentified(ammo));
+        CHECK(storeItemValue(ammo) == game_objects[ammo.id].cost);
+        ammo = makeItem(80);
+        itemIdentifyAsStoreBought(ammo);
+        ammo.to_hit = -1;
+        CHECK(storeItemValue(ammo) == 0);
+
+        // Unidentified potions and rings use their fixed buy prices.
+        Inventory_t potion = makeItem(222);
+        CHECK(storeItemValue(potion) == 20);
+        Inventory_t ring = makeItem(132);
+        CHECK(storeItemValue(ring) == 45);
+
+        // A known ring type without identified plusses uses the base template cost.
+        ring = makeItem(132);
+        itemSetAsIdentified(ring.category_id, ring.sub_category_id);
+        CHECK(itemSetColorlessAsIdentified(ring.category_id, ring.sub_category_id, ring.identification));
+        CHECK(!spellItemIdentified(ring));
+        CHECK(storeItemValue(ring) == game_objects[ring.id].cost);
+
+        // Unknown wands and staves use their fixed buy prices.
+        Inventory_t wand = makeItem(269);
+        CHECK(storeItemValue(wand) == 50);
+        Inventory_t staff = makeItem(293);
+        CHECK(storeItemValue(staff) == 70);
+
+        // A known device type without identified charges uses the item cost.
+        wand = makeItem(269);
+        itemSetAsIdentified(wand.category_id, wand.sub_category_id);
+        wand.cost = 123;
+        CHECK(storeItemValue(wand) == 123);
+        staff = makeItem(293);
+        itemSetAsIdentified(staff.category_id, staff.sub_category_id);
+        staff.cost = 77;
+        CHECK(storeItemValue(staff) == 77);
+
+        // Digging tools fall back to template cost, reject negative charges,
+        // and clamp a negative computed value to zero.
+        Inventory_t pick = makeItem(349);
+        CHECK(!spellItemIdentified(pick));
+        CHECK(storeItemValue(pick) == game_objects[pick.id].cost);
+        pick = makeItem(349);
+        itemIdentifyAsStoreBought(pick);
+        pick.misc_use = -1;
+        CHECK(storeItemValue(pick) == 0);
+        pick = makeItem(349);
+        itemIdentifyAsStoreBought(pick);
+        pick.misc_use = 0; // template `misc_use` is 1, so the computed value is negative
+        CHECK(storeItemValue(pick) == 0);
+
+        // A zero-cost item cannot be sold.
+        int32_t min_price = -1;
+        int32_t max_price = -1;
+        Inventory_t worthless = makeItem(21); // ration
+        worthless.cost = 0;
+        CHECK(storeItemSellPrice(store, min_price, max_price, worthless) == 0);
+
+        // A race adjustment can reduce the price below one, which is clamped.
+        owner.race = 5; // dwarf
+        py.misc.race_id = 5;
+        Inventory_t cheap = makeItem(21);
+        cheap.cost = 1;
+        CHECK(storeItemSellPrice(store, min_price, max_price, cheap) == 1);
+        CHECK(min_price == 1 && max_price == 1);
+
+        // Keep the minimum price from exceeding the maximum.
+        py.misc.race_id = player_race;
+        owner.race = player_race;
+        owner.min_inflate = 150;
+        owner.max_inflate = 100;
+        Inventory_t valuable = makeItem(21);
+        valuable.cost = 100;
+        CHECK(storeItemSellPrice(store, min_price, max_price, valuable) == 100);
+        CHECK(min_price == 100 && max_price == 100);
+
+        // A full store accepts a matching group stack.
+        store.unique_items_counter = STORE_MAX_DISCRETE_ITEMS;
+        Inventory_t arrow = makeItem(80);
+        store.inventory[0].item = arrow;
+        store.inventory[0].item.items_count = 5;
+        store.inventory[0].item.misc_use = 0;
+        CHECK(arrow.sub_category_id > ITEM_GROUP_MIN);
+        CHECK(storeCheckPlayerItemsCount(store, arrow));
+
+        // A worthless item is refused.
+        store.unique_items_counter = 0;
+        int index_id = 123;
+        storeCarryItem(0, index_id, worthless);
+        CHECK(index_id == -1 && store.unique_items_counter == 0);
+
+        // A group stack merges and its stored price is recalculated.
+        store.unique_items_counter = 1;
+        store.inventory[0].item = arrow;
+        store.inventory[0].item.items_count = 5;
+        store.inventory[0].item.misc_use = 0;
+        store.inventory[0].cost = 0;
+        Inventory_t more = arrow;
+        more.items_count = 3;
+        storeCarryItem(0, index_id, more);
+        CHECK(index_id == 0 && store.inventory[0].item.items_count == 8);
+        int32_t expected_min = 0;
+        int32_t expected_max = 0;
+        CHECK(storeItemSellPrice(store, expected_min, expected_max, store.inventory[0].item) > 0);
+        CHECK(store.inventory[0].cost == -expected_max);
+
+        py.misc.race_id = player_race;
+        checkGameInvariants();
+        return true;
+    }
     if (name.rfind("store-", 0) == 0) {
         int32_t sell_insult_offer = 0;
         int32_t purchase_insult_offer = 0;

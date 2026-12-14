@@ -2545,6 +2545,42 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(!game.character_is_dead);
         return true;
     }
+    if (name == "throw-missile-facts-edges") {
+        driver.world.option("random_monsters", 0);
+        for (int y = 4; y <= 14; ++y)
+            for (int x = 14; x <= 32; ++x)
+                driver.world.terrain(y, x, "floor", 1);
+        driver.world.inventory("dagger", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+
+        // A weightless thrown item exercises the minimum-weight fallback.
+        py.inventory[0].weight = 0;
+        py.pack.weight = 0;
+        driver.keys("a6");
+        playerThrowItem();
+        CHECK(py.pack.unique_items == 0);
+
+        // An unrecognized bow missile mode exercises the default switch arm.
+        Inventory_t bow{};
+        inventoryItemCopyTo(74, bow); // short bow
+        bow.items_count = 1;
+        bow.misc_use = 0;
+        py.inventory[PlayerEquipment::Wield] = bow;
+        py.equipment_count = 1;
+        py.pack.weight += bow.weight;
+
+        Inventory_t dagger{};
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), dagger);
+        dagger.items_count = 1;
+        CHECK(inventoryCarryItem(dagger) == 0);
+        driver.keys("a6");
+        playerThrowItem();
+
+        CHECK(py.pack.unique_items == 0 && py.pack.weight == bow.weight);
+        checkGameInvariants();
+        return true;
+    }
     if (name == "throw-crossbows") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)
@@ -2567,6 +2603,7 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         if (bolt >= 0)
             driver.world.inventory("item:" + std::to_string(bolt), 4, 1);
         CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.terminal.autoPaginate(true);
         auto findId = [](int tid) -> std::string {
             for (int i = 0; i < py.pack.unique_items; ++i)
                 if (py.inventory[i].id == tid)
@@ -2574,15 +2611,17 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
             return "a";
         };
         if (lcb >= 0 && bolt >= 0) {
-            driver.keys("w" + findId(lcb) + " ");
+            driver.keys("w" + findId(lcb));
             (void) driver.step();
-            driver.keys("f" + findId(bolt) + "6 ");
+            CHECK(py.inventory[PlayerEquipment::Wield].id == lcb && py.inventory[PlayerEquipment::Wield].misc_use == 5);
+            driver.keys("f" + findId(bolt) + "6");
             (void) driver.step();
         }
         if (hcb >= 0 && bolt >= 0) {
-            driver.keys("w" + findId(hcb) + " ");
+            driver.keys("w" + findId(hcb));
             (void) driver.step();
-            driver.keys("f" + findId(bolt) + "6 ");
+            CHECK(py.inventory[PlayerEquipment::Wield].id == hcb && py.inventory[PlayerEquipment::Wield].misc_use == 6);
+            driver.keys("f" + findId(bolt) + "6");
             (void) driver.step();
         }
         // Throw a dagger into a wall with 3x3 neighborhood blocked/occupied -> "The ... disappears."
@@ -2598,8 +2637,9 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
             int tid = popt();
             inventoryItemCopyTo(WorldBuilder::itemId("ration"), game.treasure.list[tid]);
             dg.floor[py.pos.y][py.pos.x].treasure_id = (uint8_t) tid;
-            driver.keys(std::string("t") + (char) ('a' + dslot) + "6 ");
+            driver.keys(std::string("f") + (char) ('a' + dslot) + "6");
             (void) driver.step();
+            CHECK(messageContains(driver, "disappears"));
         }
         CHECK(!game.character_is_dead);
         return true;
