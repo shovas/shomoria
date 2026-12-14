@@ -2,6 +2,7 @@
 """Generate bounded game scenarios, check properties, and minimize failures."""
 import argparse
 import copy
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -81,10 +82,23 @@ def main():
     progress = ThrottledProgress(stream=sys.stdout)
     started = time.monotonic()
 
+    # Cumulative sample tracking: every distinct document ever run is
+    # recorded once in the build dir; re-runs of the same document are
+    # counted as duplicates instead of growing the log.
+    sample_log = executor.build / 'generated-sample-log.jsonl'
+    known_digests = set()
+    if sample_log.exists():
+        for line in sample_log.read_text(encoding='utf-8').splitlines():
+            try:
+                known_digests.add(json.loads(line)['digest'])
+            except (ValueError, KeyError):
+                continue
+    duplicate_samples = 0
+
     def run_one(offset):
         index = args.start_index + offset
         family, document = generate_case(args.seed, index, args.max_actions)
-        return index, family, executor.run_document(document)
+        return index, family, executor.run_document(document), document
 
     # Cases run in parallel (each in its own temporary work directory);
     # completion order only affects progress reporting, never results:
@@ -98,7 +112,7 @@ def main():
         for future in as_completed(futures):
             if future.cancelled():
                 continue
-            index, family, result = future.result()
+            index, family, result, document = future.result()
             if result.code:
                 if failure is None or index < failure[0]:
                     failure = (index, family, result)
@@ -108,6 +122,13 @@ def main():
                 continue
             counts[family] += 1
             passed += 1
+            digest = hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest()
+            if digest in known_digests:
+                duplicate_samples += 1
+            else:
+                known_digests.add(digest)
+                with sample_log.open('a', encoding='utf-8') as handle:
+                    handle.write(json.dumps({'seed': args.seed, 'index': index, 'family': family, 'digest': digest}) + '\n')
             progress.emit(json.dumps({'event': 'progress', 'passed': passed, 'cases': args.cases}))
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
@@ -127,7 +148,8 @@ def main():
     print(json.dumps({'event': 'passed', 'seed': args.seed, 'start_index': args.start_index,
                       'cases': args.cases, 'families': counts, 'replay': True,
                       'seconds': round(time.monotonic() - started, 3),
-                      'benchmark': executor.benchmark_totals}), flush=True)
+                      'benchmark': executor.benchmark_totals,
+                      'sample_log': str(sample_log), 'duplicate_samples': duplicate_samples}), flush=True)
     return 0
 
 if __name__ == '__main__':
