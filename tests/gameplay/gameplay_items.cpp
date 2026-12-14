@@ -1979,13 +1979,17 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
     }
     if (name == "identify-dungeon-symbols") {
         CHECK(driver.step() == DungeonStep::NeedsInput);
-        const char symbols[] = "#.+':<>*%,~!?/=\\_-()[]{}@ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
+        const char symbols[] = "#\"$&;^|.+':<>*%,~!?/=\\_-()[]{}@ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
         for (char sym : symbols) {
             if (sym == '\0')
                 continue;
             driver.keys(std::string("/") + sym);
             (void) driver.step();
         }
+        config::options::highlight_seams = true;
+        driver.keys("/%");
+        (void) driver.step();
+        config::options::highlight_seams = false;
         CHECK(driver.terminal.trace.size() > 0);
         return true;
     }

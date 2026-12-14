@@ -193,6 +193,32 @@ static void test(const std::string &name) {
             CHECK(dropped.items_count == original.items_count);
         }
         checkGameInvariants();
+    } else if (name == "inventory-drop-stack-abort") {
+        driver.world.inventory("arrow", 2);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        Inventory_t const original = py.inventory[0];
+        driver.keys(std::string("a") + ESCAPE);
+        inventoryExecuteCommand('d');
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].items_count == original.items_count);
+        CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id == 0);
+        checkGameInvariants();
+    } else if (name == "equipment-replace-cursed-head") {
+        driver.world.inventory("item:97", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &head = py.inventory[PlayerEquipment::Head];
+        inventoryItemCopyTo(97, head);
+        head.flags |= config::treasure::flags::TR_CURSED;
+        py.equipment_count = 1;
+        py.pack.weight += head.weight;
+
+        driver.keys(std::string("a") + ESCAPE);
+        inventoryExecuteCommand('w');
+
+        CHECK(py.equipment_count == 1);
+        CHECK(py.inventory[PlayerEquipment::Head].flags & config::treasure::flags::TR_CURSED);
+        CHECK(messageContains(driver, "wielding"));
+        CHECK(messageContains(driver, "appears to be cursed"));
     } else if (name == "equipment-takeoff" || name == "equipment-takeoff-cursed" || name == "equipment-unwield" || name == "equipment-unwield-cursed" ||
                name == "equipment-unwield-empty") {
         CHECK(driver.step() == DungeonStep::NeedsInput);
@@ -689,6 +715,67 @@ static void test(const std::string &name) {
         }
         CHECK(unwound);
         CHECK(removeTestDirectory("failure-state.json"));
+    } else if (name == "treasure-magic-counters") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int item_id = popt();
+        inventoryItemCopyTo(WorldBuilder::itemId("arrow"), game.treasure.list[item_id]);
+        game.treasure.list[item_id].category_id = TV_ARROW;
+        missiles_counter = SHRT_MAX;
+        magicTreasureMagicalAbility(item_id, 100);
+        CHECK(missiles_counter == -SHRT_MAX - 1);
+    } else if (name == "inventory-long-descriptions") {
+        driver.world.inventory("item:50", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto &packed = py.inventory[0];
+        itemReplaceInscription(packed, "abcdefghijkl");
+        packed.identification |= config::identification::ID_MAGIK | config::identification::ID_EMPTY | config::identification::ID_DAMD;
+
+        clearScreen();
+        CHECK(displayInventoryItems(0, 0, true, 75, CNIL) == 0);
+
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(50, wielded);
+        itemReplaceInscription(wielded, "abcdefghijkl");
+        wielded.identification |= config::identification::ID_MAGIK | config::identification::ID_EMPTY | config::identification::ID_DAMD;
+        wielded.weight = 30000;
+        py.equipment_count = 1;
+        py.pack.weight = wielded.weight;
+
+        clearScreen();
+        CHECK(displayEquipment(false, 50) == 0);
+        const std::string screen = driver.terminal.screenText();
+        CHECK(screen.find("Just lifting") != std::string::npos);
+    } else if (name == "inventory-ring-left-empty") {
+        driver.world.inventory("item:142", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &right = py.inventory[PlayerEquipment::Right];
+        inventoryItemCopyTo(141, right);
+        py.equipment_count = 1;
+        py.pack.weight += right.weight;
+
+        driver.keys("a");
+        inventoryExecuteCommand('w');
+
+        CHECK(py.inventory[PlayerEquipment::Left].id == 142);
+        CHECK(right.id == 141);
+        CHECK(py.pack.unique_items == 0);
+    } else if (name == "inventory-ring-hand-right") {
+        driver.world.inventory("item:142", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &left = py.inventory[PlayerEquipment::Left];
+        auto &right = py.inventory[PlayerEquipment::Right];
+        inventoryItemCopyTo(140, left);
+        inventoryItemCopyTo(141, right);
+        py.equipment_count = 2;
+        py.pack.weight += left.weight + right.weight;
+
+        driver.keys("ar");
+        inventoryExecuteCommand('w');
+
+        CHECK(left.id == 140 && right.id == 142);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == 141);
     } else
         throw std::runtime_error("Unknown headless scenario: " + name);
 }
