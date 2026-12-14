@@ -6,9 +6,11 @@ import json
 import math
 from pathlib import Path
 import shutil
+import sys
 import time
 import uuid
 from generated_cases import FAMILIES, case_seed, derive_properties, generate_case
+from progress_log import ThrottledProgress
 from scenario_execution import ROOT, ScenarioExecutor
 from scenario_minimizer import Minimizer
 
@@ -67,6 +69,7 @@ def main():
         parser.error(str(error))
     output = args.output_dir or executor.build / 'generated-failures'
     counts = dict.fromkeys(FAMILIES, 0)
+    progress = ThrottledProgress(stream=sys.stdout)
     started = time.monotonic()
     for offset in range(args.cases):
         index = args.start_index + offset
@@ -84,8 +87,7 @@ def main():
                               'reduction_reproduced': report['reduction_reproduced']}), flush=True)
             return 1
         counts[family] += 1
-        if (offset + 1) % 10 == 0:
-            print(json.dumps({'event': 'progress', 'passed': offset + 1, 'cases': args.cases}), flush=True)
+        progress.emit(json.dumps({'event': 'progress', 'passed': offset + 1, 'cases': args.cases}))
     print(json.dumps({'event': 'passed', 'seed': args.seed, 'start_index': args.start_index,
                       'cases': args.cases, 'families': counts, 'replay': True,
                       'seconds': round(time.monotonic() - started, 3)}), flush=True)

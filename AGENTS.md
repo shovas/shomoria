@@ -6,7 +6,9 @@ For test-harness work, also read [the current mission](tests/MISSION.md#current-
 [the test guide](tests/README.md). Record verified milestones and open work in
 the mission. Keep packaging and normal build behavior compatible with upstream.
 Use the [scenario guide](tests/SCENARIOS.md) and [fixture guide](tests/fixtures/README.md)
-when changing their formats or data.
+when changing their formats or data. Tooling should log progress continuously
+for realtime monitoring, throttled to at most once per second; errors and
+important state changes are immediate.
 
 ## Commits
 

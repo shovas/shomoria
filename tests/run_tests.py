@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 
+from progress_log import ThrottledProgress
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -82,7 +84,19 @@ def verification_directory(build_dir: Path):
 def run_step(cmd: list[str], nice_val: int | None, ionice_cls: int | None, env: dict[str, str] | None = None) -> None:
     full_cmd = wrap_priority(cmd, nice_val, ionice_cls)
     print("+", " ".join(full_cmd), flush=True)
-    subprocess.run(full_cmd, cwd=ROOT, env=env, check=True)
+    progress = ThrottledProgress()
+    started = time.monotonic()
+    proc = subprocess.Popen(full_cmd, cwd=ROOT, env=env)
+    try:
+        while proc.poll() is None:
+            elapsed = int(time.monotonic() - started)
+            progress.emit(f"still running: {cmd[0]} (elapsed {elapsed}s)")
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        proc.terminate()
+        raise
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, full_cmd)
 
 
 def main() -> int:
