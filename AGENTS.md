@@ -2,7 +2,7 @@
 
 Read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md). For
 test-harness work, also read
-[the current mission](tests/MISSION.md#current-mission-for-full-coverage) and
+[the planned next steps](tests/MISSION.md#planned-next-steps) and
 [the test guide](tests/README.md); record verified milestones/open work in
 the mission. Keep packaging (`PKGBUILD`, `umoria.spec`) and builds
 upstream-compatible. Sibling `../umoria_review/` knowledge/Copilot
