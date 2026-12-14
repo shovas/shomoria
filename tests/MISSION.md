@@ -154,6 +154,14 @@ run, use the sanitizer configuration in the [test guide](README.md).
   `helpers.cpp`; `store_last_increment` widened int16→int32 in
   `store.cpp`; `[[noreturn]]` on `exitProgram`/`abortProgram`/
   `endGame`).
+- Signed arithmetic review at the haggle offer boundary: the
+  three remaining `(int16_t)` casts on `store_last_increment`
+  (now int32_t) are no-ops for reachable values (min_sell,
+  final_asking_price, and current_asking_price - last_offer
+  are bounded by item costs and inflation factors, far below
+  INT16_MAX); the earlier truncation risk in
+  `final_asking_price - new_offer` was already removed by the
+  int32_t widening.
 - The fresh-copy normal-mode run froze a baseline for the ctest
   step: elapsed 8.27s, peak RSS 19.2 MB, read 3.7 MB, write
   25.4 MB.
@@ -870,6 +878,10 @@ mission active. The current evidence establishes progress toward it.
   setuid/setgid (4 lines), or accept them as environment-bound.
 - Decide on a coverage-exclusion policy for the 83 remaining
   proven-defensive lines (exclusions vs. dead-code removal).
+- Decision: accept the 83 remaining lines as environment-bound
+  (defensive or environment-bound); no fault injection, coverage
+  exclusions, or dead-code removal (the mission's practical
+  ceiling for scenario-based line coverage).
 
 ### 2. Generated save/reload equivalence and harness expansion
 
