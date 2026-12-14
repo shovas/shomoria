@@ -13,7 +13,12 @@ possible, exposing `--jobs=N` that defaults to the physical core count and
 is not capped to any maximum. Apply `nice`/`ionice` wherever possible via
 `--nice=N` (default 10) and `--ionice=N` (default 3, idle). Benchmark
 tooling wherever possible (see `tests/benchmark.py`) so runtime, peak
-memory, and storage I/O are always known.
+memory, and storage I/O are always known. Use relative paths everywhere in
+tooling so the content stays moveable and shareable; derive locations from
+the file's own location (`__file__`, CMake variables) instead of hardwiring
+them. If a hardwired path is necessary (e.g. OS interfaces such as `/proc`),
+document it where it is used so a new user is aware of it during
+initialization.
 
 ## Commits
 

@@ -4,7 +4,10 @@ Prepare the Umoria test harness for local review as a potential contribution to
 the original upstream project. The base is upstream master at
 `3bf8abc4f76812810e59d738492c7b61fb8f1bb6`. Contributions should preserve
 gameplay, as described in [CONTRIBUTING.md](../CONTRIBUTING.md). The user will
-review the result before any upstream submission.
+review the result before any upstream submission. The
+`/tmp/umoria-audit-batch*` directories referenced below are regenerable
+local scratch reports from the authoring machine, not repository inputs;
+regenerate coverage using the instructions in [the test guide](README.md).
 
 ## Investigation
 
