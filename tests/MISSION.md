@@ -659,6 +659,81 @@ mission active. The current evidence establishes progress toward it.
   edges (unknown monster spells, breath treasure recall, wall-to-mud
   range, and allocation defaults) and document the rest.
 
+### Remaining-line audit (after the fifteenth batch)
+
+- The 100 remaining lines were re-inspected against
+  `/tmp/umoria-audit-batch15/` gcov branch data. Proven unreachable or
+  defensive: the steep-slope corner equality in `los()` (it requires
+  `|dx| == |dy|` inside the `|dy| > |dx|` branch); treasure defaults
+  (special values are bounded by the capped magic chance, ammo/staff
+  ids come from the object table, and the enchantment bonus is
+  `abs(...) + base`); monster movement/attack-description defaults
+  (all twelve movement codes and all description ids except the
+  skipped id 0 are cased, and `randomNumber(9)` cannot default);
+  `monsterMakeVisible` on an empty tile (only called just after a
+  successful placement); the dead isalpha arm in spell choice; invalid
+  area-effect types (forcing them dereferences an unset destroy
+  pointer); `replaceSpot` types outside the caller's 1-9 roll; recall
+  movement fallbacks already noted in batch eleven; generation
+  stairs-on-object and inner-room defaults; the wizard object's
+  delete-before-place arm (its guard requires an empty tile); the
+  post-`startMoria` return; and the spell-switch defaults in
+  `mage_spells.cpp`/`player_pray.cpp`.
+- Environment-bound remainder: passwd/getlogin fallbacks and
+  setuid/setgid failures in `ui_io.cpp`, save-file
+  fclose/ungetc/ferror injections in `game_save.cpp`, the curses
+  window-allocation failure, the equipment-slot label default, and the
+  disenchant slot roll's default.
+- Inventory UI remainder is defensive: the invalid equipment-position
+  default (the display loop only passes valid slots), the help-column
+  clamp (the left column starts at 50 and displays only move it left),
+  the Wrong-screen sentinel (the switch early-returns on equality),
+  the impossible wearable category (every defined wearable category
+  maps to a slot), and the empty-selection fallback (the wear/takeoff
+  handlers return before selecting when their lists are empty).
+- The look-ray sub-windows (`dungeon_los.cpp` 301-302, 327, 398, 424,
+  430, 443, 453) were the one plausibly reachable remainder: branch data
+  showed the second centre ray, the diagonal first ray, the empty-window
+  return, and three sub-ray returns never taken in 281 `lookRay` calls.
+  A systematic sweep (batch sixteen, below) covered the diagonal first
+  ray, the empty-window return, and the sub-ray returns. The second
+  centre ray (301-302) and the opaque-next-window find (443) resisted
+  the sweep, including focused centre and wall-tile phases: both need
+  the ESC pause key to land on a specific window find, which the
+  upfront input queue cannot align reliably. The illegal-coordinate
+  guard at 467-469 is defensive: internal callers only pass
+  `0 <= y <= x` windows.
+- Store remainder: the fixed-cost display's negative arm (its sole
+  caller stores the positive price first) and the sell-haggle equality
+  acceptance (asking exactly one above the counter), the latter
+  reachable in principle but dependent on the counter's random step.
+- No exclusions have been applied and no production changes were made
+  for this audit. The mission's remaining work is therefore either the
+  look sweep above, a coverage-exclusion decision for the proven
+  defensive lines, or acceptance of 99.37% as the practical ceiling
+  for line coverage on this platform.
+
+### Sixteenth coverage batch
+
+- A look sweep places one object at each position of a lit floor grid
+  (including sight-limit distances, wall tiles, and shallow centre
+  angles) and looks from several directions. It covers the diagonal
+  first-ray abort, the empty-window return, and the sub-ray returns in
+  `dungeon_los.cpp` (327, 398, 424, 430, 453). The second centre ray
+  and the opaque-next-window find remain, as noted in the audit.
+- All 934 tests passed in instrumented Debug, Release, and ASan+UBSan.
+  All 50 generated scenarios passed with replay at seed 2026. Fresh
+  Linux GCC coverage reached 15,739 of 15,834 lines (99.40%). The
+  report in `/tmp/umoria-audit-batch16/` records the 5 newly executed
+  lines, all in `dungeon_los.cpp`.
+- There are 95 lines left, all categorised in the audit above as
+  defensive defaults, environment-bound failures, or the two
+  queue-timing look finds. Further line gains would need either
+  fault-injection harness support (fclose/passwd failures), a
+  coverage-exclusion decision for the proven defensive lines, or
+  production changes to remove dead defensive code — none of which
+  should be undertaken merely to chase the percentage.
+
 ### Fifteenth coverage batch
 
 - Monster coverage now reaches a boundary wall blocking a move and
