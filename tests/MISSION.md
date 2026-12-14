@@ -9,6 +9,12 @@ review the result before any upstream submission. The
 local scratch reports from the authoring machine, not repository inputs;
 regenerate coverage using the instructions in [the test guide](README.md).
 
+**Current status (after batch eighteen):** 938 tests pass in Debug,
+Release, and ASan+UBSan; Linux GCC line coverage is 15,751 of 15,834 lines
+(99.48%), with 83 lines remaining, all categorised as defensive or
+environment-bound in the audit after batch fifteen. The batch records below
+are chronological; later sections supersede earlier numbers.
+
 ## Investigation
 
 The starting harness passed 789 Linux GCC Debug and Release registrations and

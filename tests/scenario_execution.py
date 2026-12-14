@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -15,13 +16,20 @@ from scenario_format import compile_scenario, load_scenario
 ROOT = Path(__file__).resolve().parents[1]
 
 
+_IONICE_UNAVAILABLE_NOTED = False
+
+
 def wrap_priority(cmd, nice_val=10, ionice_cls=3):
     """Prefix a command with nice/ionice where available (defaults 10/idle)."""
+    global _IONICE_UNAVAILABLE_NOTED
     prefix = []
     if nice_val is not None and shutil.which("nice"):
         prefix.extend(["nice", "-n", str(nice_val)])
     if ionice_cls is not None and platform.system() == "Linux" and shutil.which("ionice"):
         prefix.extend(["ionice", "-c", str(ionice_cls)])
+    elif ionice_cls is not None and not _IONICE_UNAVAILABLE_NOTED:
+        _IONICE_UNAVAILABLE_NOTED = True
+        print("Note: ionice is unavailable on this platform; continuing without I/O priority.", file=sys.stderr)
     return prefix + list(cmd)
 _NO_DOCUMENT = object()
 

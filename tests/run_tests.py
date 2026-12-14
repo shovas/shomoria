@@ -39,13 +39,18 @@ def detect_physical_cores() -> int:
     return max(1, (os.cpu_count() or 1) // 2)
 
 
+_IONICE_UNAVAILABLE_NOTED = False
+
+
 def wrap_priority(cmd: list[str], nice_val: int | None, ionice_cls: int | None) -> list[str]:
+    global _IONICE_UNAVAILABLE_NOTED
     prefix: list[str] = []
     if nice_val is not None and shutil.which("nice"):
         prefix.extend(["nice", "-n", str(nice_val)])
     if ionice_cls is not None and platform.system() == "Linux" and shutil.which("ionice"):
         prefix.extend(["ionice", "-c", str(ionice_cls)])
-    elif ionice_cls is not None and platform.system() != "Linux":
+    elif ionice_cls is not None and not _IONICE_UNAVAILABLE_NOTED:
+        _IONICE_UNAVAILABLE_NOTED = True
         print("Note: ionice is unavailable on this platform; continuing without I/O priority.", file=sys.stderr)
     return prefix + cmd
 
