@@ -236,6 +236,30 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(exited);
         return true;
     }
+    if (name == "ui-eof-panic-save-failure") {
+        config::files::save_game = "missing-directory/eof-panic-save.sav";
+        (void) std::remove(config::files::save_game.c_str());
+        game.character_generated = true;
+        game.character_saved = false;
+        game.character_is_dead = false;
+        dg.game_turn = 100;
+        for (int i = 0; i <= 100; ++i)
+            driver.terminal.endOfInput();
+        driver.keys(std::string(1000, ESCAPE));
+        bool exited = false;
+        for (int i = 0; i <= 100 && !exited; ++i) {
+            try {
+                (void) getKeyInput();
+            } catch (const TerminalExit &) {
+                exited = true;
+            }
+        }
+        CHECK(exited);
+        CHECK(std::string(game.character_died_from) == "panic: unexpected eof");
+        CHECK(game.character_is_dead);
+        (void) std::remove(config::files::save_game.c_str());
+        return true;
+    }
     if (name == "ui-eof-panic-save") {
         config::files::save_game = "eof-panic-save.sav";
         (void) std::remove(config::files::save_game.c_str());

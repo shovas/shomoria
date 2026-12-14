@@ -2430,6 +2430,46 @@ bool runItemsScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(py.misc.current_hp <= py.misc.max_hp);
         return true;
     }
+    if (name == "ui-inventory-picker-flip-erase-equipment") {
+        driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int dagger_id = WorldBuilder::itemId("dagger");
+        for (int slot = PlayerEquipment::Wield; slot <= PlayerEquipment::Body; ++slot) {
+            inventoryItemCopyTo(dagger_id, py.inventory[slot]);
+            py.pack.weight += py.inventory[slot].weight;
+        }
+        py.equipment_count = 4;
+
+        int selected = -1;
+        // Activate the list, flip pack -> equipment -> pack (erasing the wider
+        // equipment list), then abort the selection.
+        driver.keys(std::string("*//") + ESCAPE);
+        CHECK(!inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE, CNIL, CNIL));
+        CHECK(py.pack.unique_items == 1 && py.equipment_count == 4);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "ui-inventory-picker-equipment-gap") {
+        driver.world.inventory("ration", 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &head = py.inventory[PlayerEquipment::Head];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), head);
+        py.equipment_count = 1;
+        py.pack.weight += head.weight;
+
+        int selected = -1;
+        // Only the head slot is equipped, so the equipment entry skips the
+        // empty wield slot before reporting the head item.
+        driver.keys("*/a");
+        CHECK(inventoryGetInputForItemId(selected, "Select an item", 0, PLAYER_INVENTORY_SIZE, CNIL, CNIL));
+        CHECK(selected == PlayerEquipment::Head);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
     if (name == "ui-inventory-picker-input") {
         driver.world.inventory("ration", 1, 1);
         driver.finalizeFixture();

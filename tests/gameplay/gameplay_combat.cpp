@@ -165,6 +165,81 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         CHECK(game.character_is_dead == false);
         return true;
     }
+    if (name == "combat-arrow-consume") {
+        int monster_id = addCombatant(driver, "giant_white_centipede", 100, 500);
+        monsters[monster_id].speed = 0;
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("arrow"), wielded);
+        wielded.items_count = 1;
+        py.equipment_count = 1;
+        py.pack.weight += wielded.weight;
+        py.misc.plusses_to_hit = 100;
+        const int initial_hp = monsters[monster_id].hp;
+        setRandomSeed(16);
+        driver.keys("6          ");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(monsters[monster_id].hp < initial_hp);
+        CHECK(messageContains(driver, "You hit the Giant White Centipede."));
+        // The single wielded arrow is spent on the hit and the slot empties.
+        CHECK(wielded.category_id == TV_NOTHING && py.equipment_count == 0);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "combat-negative-damage") {
+        int monster_id = addCombatant(driver, "giant_white_centipede", 100, 500);
+        monsters[monster_id].speed = 0;
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), wielded);
+        wielded.to_damage = -100;
+        py.equipment_count = 1;
+        py.pack.weight += wielded.weight;
+        playerRecalculateBonuses();
+        py.misc.plusses_to_hit = 100;
+        const int initial_hp = monsters[monster_id].hp;
+        setRandomSeed(16);
+        driver.keys("6          ");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(messageContains(driver, "You hit the Giant White Centipede."));
+        // Negative total damage is clamped to zero.
+        CHECK(monsters[monster_id].hp == initial_hp);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "combat-confuse-immune") {
+        int monster_id = addCombatant(driver, "skeleton_orc", 100, 500);
+        monsters[monster_id].speed = 0;
+        py.flags.confuse_monster = true;
+        py.misc.plusses_to_hit = 100;
+        const int initial_hp = monsters[monster_id].hp;
+        prepareCombatAction(driver, 16, "6");
+        CHECK(monsters[monster_id].hp < initial_hp);
+        CHECK(!py.flags.confuse_monster);
+        CHECK(messageContains(driver, "Your hands stop glowing."));
+        CHECK(messageContains(driver, "is unaffected."));
+        CHECK(monsters[monster_id].confused_amount == 0);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "combat-confuse-extend") {
+        int monster_id = addCombatant(driver, "kobold", 100, 500);
+        monsters[monster_id].speed = 0;
+        monsters[monster_id].confused_amount = 4;
+        py.flags.confuse_monster = true;
+        py.misc.plusses_to_hit = 100;
+        const int initial_hp = monsters[monster_id].hp;
+        prepareCombatAction(driver, 16, "6");
+        CHECK(monsters[monster_id].hp < initial_hp);
+        CHECK(!py.flags.confuse_monster);
+        CHECK(messageContains(driver, "appears confused."));
+        // A successful hit extends the existing confusion by three turns.
+        CHECK(monsters[monster_id].confused_amount == 7);
+        checkGameInvariants();
+        return true;
+    }
     if (name == "combat-retaliation") {
         int monster_id = addCombatant(driver, "grey_mushroom_patch", 20, 0);
         monsters[monster_id].speed = 1;

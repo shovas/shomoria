@@ -11,7 +11,8 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         for (uint8_t &order : py.flags.spells_learned_order)
             order = 99;
         py.inventory[0].category_id = TV_MAGIC_BOOK;
-        py.inventory[0].flags = 1u;
+        // Three learnable spells: learning the first shifts the spell bank.
+        py.inventory[0].flags = 7u;
         py.pack.unique_items = 1;
         dg.floor[py.pos.y][py.pos.x].temporary_light = true;
         driver.keys("a");

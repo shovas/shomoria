@@ -272,8 +272,8 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
         py.misc.au = 100000;
         CHECK(driver.step() == DungeonStep::NeedsInput);
         driver.enableInvariantChecks();
-        // First offer 1000, then +40000 (> int16_t max), then repeat via empty RET, then ESC out
-        driver.keys("6pa1000\n+40000\n\n\x1b\x1b\x1b");
+        // First offer 1000, then an empty increment, then +40000 (> int16_t max), then repeat via empty RET, then ESC out
+        driver.keys("6pa1000\n+\n+40000\n\n\x1b\x1b\x1b");
         (void) driver.step();
         CHECK(py.pos.y == target.y && py.pos.x == target.x);
         return true;
@@ -355,6 +355,241 @@ bool runStoresScenario(GameDriver &driver, const std::string &name, Coord_t star
             CHECK(!driver.terminal.inputReady());
             checkGameInvariants();
         }
+        return true;
+    }
+    if (name == "store-purchase-second-page") {
+        driver.world.option("random_monsters", 0);
+        Coord_t target{start.y, start.x + 1};
+        driver.world.object("item:372", target.y, target.x, 1); // General store
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 14;
+        store_owners[0].max_cost = 10000;
+        for (int i = 0; i < 14; ++i) {
+            inventoryItemCopyTo(WorldBuilder::itemId("ration"), store.inventory[i].item);
+            store.inventory[i].item.items_count = 1;
+            store.inventory[i].cost = 10;
+        }
+        py.misc.au = 1000;
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.enableInvariantChecks();
+        // Page to the second half of the stock and buy the first item there.
+        driver.keys("6bpa\x1b\x1b\x1b");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.y == target.y && py.pos.x == target.x);
+        CHECK(py.misc.au == 990);
+        CHECK(store.unique_items_counter == 13);
+        CHECK(py.pack.unique_items == 1);
+        return true;
+    }
+    if (name == "store-sell-rejected-by-shops") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int ration_id = py.inventory[0].id;
+        for (int shop = 1; shop < MAX_STORES; ++shop) {
+            auto &store = stores[shop];
+            store.owner_id = 0;
+            store.unique_items_counter = 0;
+            store_owners[0].max_cost = 1000;
+            driver.keys(std::string("s") + ESCAPE);
+            storeEnter(shop);
+            CHECK(messageContains(driver, "You have nothing to sell to this store!"));
+            CHECK(py.misc.au == 500);
+            CHECK(py.pack.unique_items == 1 && py.inventory[0].id == ration_id);
+            CHECK(store.unique_items_counter == 0);
+            CHECK(!driver.terminal.inputReady());
+        }
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-sell-haggle-counteroffer") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 100);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        py.inventory[0].cost = 1000;
+        const int item_id = py.inventory[0].id;
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        store.good_purchases = 0;
+        store.insults_counter = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 800;
+        owner.min_inflate = 100;
+        owner.max_inflate = 180;
+        owner.haggles_per = 10;
+        owner.max_insults = 5;
+        setRandomSeed(70);
+        // Ask 1240 against a 200 opening bid (final price capped at 800).
+        // The empty "+" increment is ignored, then -600 asks 640; abort.
+        driver.keys(std::string("sa1240\n+\n-600\n") + ESCAPE + ESCAPE);
+        storeEnter(0);
+
+        CHECK(py.misc.au == 100);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == item_id && py.inventory[0].cost == 1000);
+        CHECK(store.unique_items_counter == 0);
+        const bool counteroffer = messageContains(driver, "is more like it") || messageContains(driver, "How about") || messageContains(driver, "for that junk") ||
+                                  messageContains(driver, "be thankful") || messageContains(driver, "Try about") || messageContains(driver, "war surplus") ||
+                                  messageContains(driver, "piece of junk") || messageContains(driver, "buy it as scrap") || messageContains(driver, "for your children") ||
+                                  messageContains(driver, "too much") || messageContains(driver, "not a copper more") || messageContains(driver, "*CHOKE*") ||
+                                  messageContains(driver, "Let's be reasonable") || messageContains(driver, "NEVER!");
+        CHECK(counteroffer);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-sell-insult-kick") {
+        driver.world.inventory("ration", 1, 1);
+        driver.world.player("gold", 100);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        py.inventory[0].cost = 1000;
+        const int item_id = py.inventory[0].id;
+
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        store.good_purchases = 0;
+        store.insults_counter = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 10000;
+        owner.min_inflate = 100;
+        owner.max_inflate = 180;
+        owner.haggles_per = 50;
+        owner.max_insults = 0;
+        setRandomSeed(70);
+        // Asking far too close to the maximum inflates the owner's anger.
+        driver.keys("sa1700\n");
+        storeEnter(0);
+
+        CHECK(py.misc.au == 100);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == item_id && py.inventory[0].cost == 1000);
+        CHECK(store.unique_items_counter == 0);
+        CHECK(store.turns_left_before_closing > dg.game_turn);
+        const bool thrown_out =
+            std::any_of(std::begin(speech_get_out_of_my_store), std::end(speech_get_out_of_my_store), [&](const char *reply) { return messageContains(driver, reply); });
+        CHECK(thrown_out);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-purchase-haggle-clamp") {
+        driver.world.player("gold", 5000);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 1;
+        store.good_purchases = 0;
+        store.insults_counter = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 10000;
+        owner.min_inflate = 100;
+        owner.max_inflate = 150;
+        owner.haggles_per = 10;
+        const int ration_id = WorldBuilder::itemId("ration");
+        auto &stock = store.inventory[0];
+        inventoryItemCopyTo(ration_id, stock.item);
+        stock.item.cost = 1000;
+        stock.cost = 0;
+        setRandomSeed(70);
+        // Offer 850 against a 1500 asking price, then raise it by 400.
+        driver.keys(std::string("pa850\n+400\n") + ESCAPE + ESCAPE);
+        storeEnter(0);
+
+        CHECK(py.misc.au == 5000);
+        CHECK(py.pack.unique_items == 0);
+        CHECK(store.unique_items_counter == 1);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-purchase-price-clamps") {
+        driver.world.player("gold", 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 18;
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 1;
+        store.good_purchases = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.max_cost = 10000;
+        owner.min_inflate = 50;
+        owner.max_inflate = 50;
+        owner.haggles_per = 10;
+        const int ration_id = WorldBuilder::itemId("ration");
+        auto &stock = store.inventory[0];
+        inventoryItemCopyTo(ration_id, stock.item);
+        stock.item.cost = 1;
+        stock.cost = 0;
+        setRandomSeed(70);
+        // Both inflated prices round to zero and clamp up to one gold.
+        driver.keys(std::string("pa1\n") + ESCAPE);
+        storeEnter(0);
+
+        CHECK(py.misc.au == 499);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == ration_id);
+        CHECK(store.unique_items_counter == 0);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "store-sell-adjustment-clamps") {
+        driver.world.player("gold", 100);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.stats.used[PlayerAttr::A_CHR] = 17;
+        auto &store = stores[0];
+        store.owner_id = 0;
+        store.unique_items_counter = 0;
+        store.good_purchases = 0;
+        store.insults_counter = 0;
+        auto &owner = store_owners[0];
+        owner.race = py.misc.race_id;
+        owner.haggles_per = 10;
+        owner.max_insults = 5;
+        const int ration_id = WorldBuilder::itemId("ration");
+        Inventory_t item{};
+        inventoryItemCopyTo(ration_id, item);
+        item.cost = 1;
+        CHECK(inventoryCarryItem(item) == 0);
+
+        // A one-gold item at low charisma drives the adjusted cost to zero,
+        // and the reversed inflation bounds clamp the minimum buy price.
+        owner.min_inflate = 200;
+        owner.max_inflate = 0;
+        owner.max_cost = 10000;
+        setRandomSeed(70);
+        driver.keys(std::string("sa2\n") + ESCAPE + ESCAPE);
+        storeEnter(0);
+        CHECK(py.misc.au == 100);
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == ration_id);
+        CHECK(store.unique_items_counter == 0);
+
+        // A zero shop purse caps the opening bid at one gold instead.
+        owner.min_inflate = 150;
+        owner.max_inflate = 150;
+        owner.max_cost = 0;
+        store.insults_counter = 0;
+        driver.keys(std::string("sa1\n") + ESCAPE);
+        storeEnter(0);
+        CHECK(py.misc.au == 101);
+        CHECK(py.pack.unique_items == 0);
+        CHECK(store.unique_items_counter == 1);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
         return true;
     }
     if (name == "store-item-value-branches") {

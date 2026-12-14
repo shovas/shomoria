@@ -219,6 +219,111 @@ static void test(const std::string &name) {
         CHECK(py.inventory[PlayerEquipment::Head].flags & config::treasure::flags::TR_CURSED);
         CHECK(messageContains(driver, "wielding"));
         CHECK(messageContains(driver, "appears to be cursed"));
+    } else if (name == "inventory-uppercase-weights-header") {
+        driver.world.inventory("ration", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        config::options::show_inventory_weights = true;
+        driver.keys(std::string(1, ESCAPE));
+        inventoryExecuteCommand('I');
+        config::options::show_inventory_weights = false;
+        CHECK(py.pack.unique_items == 1);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-takeoff-from-inventory-screen") {
+        driver.world.inventory("ration", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int dagger_id = WorldBuilder::itemId("dagger");
+        inventoryItemCopyTo(dagger_id, py.inventory[PlayerEquipment::Wield]);
+        py.equipment_count = 1;
+        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
+
+        // Show the pack first, then switch to Take off in the same session.
+        driver.keys("ta ");
+        inventoryExecuteCommand('i');
+
+        CHECK(py.equipment_count == 0 && py.pack.unique_items == 2);
+        CHECK(py.inventory[1].id == dagger_id);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-flip-equipment-and-drop") {
+        driver.world.inventory("ration", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int dagger_id = WorldBuilder::itemId("dagger");
+        inventoryItemCopyTo(dagger_id, py.inventory[PlayerEquipment::Wield]);
+        py.equipment_count = 1;
+        py.pack.weight += py.inventory[PlayerEquipment::Wield].weight;
+
+        // List the pack, flip to equipment, flip back, then abort the drop.
+        driver.keys(std::string("*//") + ESCAPE);
+        inventoryExecuteCommand('d');
+
+        CHECK(py.pack.unique_items == 1 && py.inventory[0].id == WorldBuilder::itemId("ration"));
+        CHECK(py.inventory[PlayerEquipment::Wield].id == dagger_id);
+        CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id == 0);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-drop-uppercase-decline") {
+        driver.world.inventory("ration", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys("An");
+        inventoryExecuteCommand('d');
+        CHECK(py.pack.unique_items == 1);
+        CHECK(dg.floor[py.pos.y][py.pos.x].treasure_id == 0);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-takeoff-uppercase-decline") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int dagger_id = WorldBuilder::itemId("dagger");
+        inventoryItemCopyTo(dagger_id, py.inventory[PlayerEquipment::Wield]);
+        py.equipment_count = 1;
+        py.pack.weight = py.inventory[PlayerEquipment::Wield].weight;
+
+        driver.keys(std::string("An") + ESCAPE);
+        inventoryExecuteCommand('t');
+
+        CHECK(py.equipment_count == 1 && py.pack.unique_items == 0);
+        CHECK(py.inventory[PlayerEquipment::Wield].id == dagger_id);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-wear-resume-empty-header") {
+        driver.world.inventory("dagger", 1, 1);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+
+        driver.keys("*a ");
+        inventoryExecuteCommand('w');
+        CHECK(py.inventory[PlayerEquipment::Wield].id == WorldBuilder::itemId("dagger"));
+        CHECK(game.doing_inventory_command == 'w');
+
+        // Resuming the wear command with nothing left to wield shows its header.
+        screen_has_changed = false;
+        driver.keys(std::string(2, ESCAPE));
+        inventoryExecuteCommand('w');
+
+        CHECK(messageContains(driver, "nothing to wear or wield"));
+        CHECK(py.inventory[PlayerEquipment::Wield].id == WorldBuilder::itemId("dagger"));
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
+    } else if (name == "inventory-equipment-resume-empty-header") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int dagger_id = WorldBuilder::itemId("dagger");
+        inventoryItemCopyTo(dagger_id, py.inventory[PlayerEquipment::Wield]);
+        py.equipment_count = 1;
+        py.pack.weight = py.inventory[PlayerEquipment::Wield].weight;
+
+        driver.keys("*a ");
+        inventoryExecuteCommand('t');
+        CHECK(py.equipment_count == 0 && py.pack.unique_items == 1);
+        CHECK(game.doing_inventory_command == 't');
+
+        // Resuming the takeoff command with empty equipment shows its header.
+        screen_has_changed = false;
+        driver.keys(std::string(2, ESCAPE));
+        inventoryExecuteCommand('t');
+
+        CHECK(messageContains(driver, "not using any equipment"));
+        CHECK(py.inventory[0].id == dagger_id);
+        CHECK(!driver.terminal.inputReady());
+        checkGameInvariants();
     } else if (name == "equipment-takeoff" || name == "equipment-takeoff-cursed" || name == "equipment-unwield" || name == "equipment-unwield-cursed" ||
                name == "equipment-unwield-empty") {
         CHECK(driver.step() == DungeonStep::NeedsInput);
