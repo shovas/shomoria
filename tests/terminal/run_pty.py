@@ -21,6 +21,8 @@ parser.add_argument('--fixtures', required=True)
 parser.add_argument('--term', default='xterm')
 parser.add_argument('--rows', type=int, default=24)
 parser.add_argument('--columns', type=int, default=80)
+parser.add_argument('--nice', type=int, default=10)
+parser.add_argument('--ionice', type=int, default=3)
 parser.add_argument('--expect')
 parser.add_argument('--forbid', action='append', default=[], help='Fail if this text appears in the terminal transcript')
 parser.add_argument('--exit-code', type=int, default=0)
@@ -65,7 +67,12 @@ with tempfile.TemporaryDirectory(prefix='umoria-test-') as work:
     for assignment in args.env:
         name, value = assignment.split('=', 1)
         env[name] = value
-    process = subprocess.Popen(command, cwd=work, env=env, stdin=slave,
+    launch = list(command)
+    if shutil.which("nice"):
+        launch = ["nice", "-n", str(args.nice)] + launch
+    if shutil.which("ionice"):
+        launch = ["ionice", "-c", str(args.ionice)] + launch
+    process = subprocess.Popen(launch, cwd=work, env=env, stdin=slave,
                                stdout=slave, stderr=slave, start_new_session=True)
     os.close(slave)
     transcript = bytearray()

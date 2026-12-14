@@ -109,11 +109,13 @@ Generate small worlds and command sequences, check invariants after each step,
 and compare fresh-process replays:
 
 ```sh
-python3 tests/generate_scenarios.py --seed 42 --cases 100 --jobs 4
+python3 tests/generate_scenarios.py --seed 42 --cases 100 --jobs 4 --nice 10 --ionice 3
 ```
 
 `--jobs` defaults to the physical core count (no maximum cap) and runs
 cases in parallel; results are deterministic regardless of job count.
+Scenario subprocesses run at `--nice` (default 10) and `--ionice` (default
+3, idle) priority where the platform supports it.
 
 Failures are reduced within a budget and saved as replayable JSON scenarios.
 See [GENERATED_TESTS.md](GENERATED_TESTS.md) for models, seed/index reproduction,

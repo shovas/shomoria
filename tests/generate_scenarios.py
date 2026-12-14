@@ -60,6 +60,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=2)
     parser.add_argument('--shrink-budget', type=int, default=80)
     parser.add_argument('--jobs', type=int, default=detect_physical_cores())
+    parser.add_argument('--nice', type=int, default=10)
+    parser.add_argument('--ionice', type=int, default=3)
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
     if args.seed < 0 or args.start_index < 0 or args.cases < 1 or not 2 <= args.max_actions <= 64 or args.shrink_budget < 0 or args.jobs < 1:
@@ -67,7 +69,7 @@ def main():
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('timeout must be finite and positive')
     try:
-        executor = ScenarioExecutor(args.build_dir, args.timeout)
+        executor = ScenarioExecutor(args.build_dir, args.timeout, args.nice, args.ionice)
     except ValueError as error:
         parser.error(str(error))
     output = args.output_dir or executor.build / 'generated-failures'

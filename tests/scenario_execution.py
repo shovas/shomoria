@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,16 @@ import uuid
 from scenario_format import compile_scenario, load_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def wrap_priority(cmd, nice_val=10, ionice_cls=3):
+    """Prefix a command with nice/ionice where available (defaults 10/idle)."""
+    prefix = []
+    if nice_val is not None and shutil.which("nice"):
+        prefix.extend(["nice", "-n", str(nice_val)])
+    if ionice_cls is not None and platform.system() == "Linux" and shutil.which("ionice"):
+        prefix.extend(["ionice", "-c", str(ionice_cls)])
+    return prefix + list(cmd)
 _NO_DOCUMENT = object()
 
 def first_difference(expected, actual, path='$'):
@@ -80,9 +91,11 @@ class RunResult:
         return ('process', self.code)
 
 class ScenarioExecutor:
-    def __init__(self, build, timeout=15):
+    def __init__(self, build, timeout=15, nice=10, ionice=3):
         self.build = Path(build).resolve()
         self.timeout = timeout
+        self.nice = nice
+        self.ionice = ionice
         self.program = self.build / 'tests/umoria_scenario_runner'
         if not self.program.exists():
             self.program = self.program.with_suffix('.exe')
@@ -107,7 +120,7 @@ class ScenarioExecutor:
 
     def run_process(self, work):
         try:
-            process = subprocess.run([str(self.program), 'scenario-map.txt', 'scenario.txt'],
+            process = subprocess.run(wrap_priority([str(self.program), 'scenario-map.txt', 'scenario.txt'], self.nice, self.ionice),
                 cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=self.timeout)
             return RunResult(process.returncode, process.stdout, process.stderr)
         except subprocess.TimeoutExpired as error:

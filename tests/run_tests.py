@@ -58,11 +58,11 @@ def configured_compiler(build_dir: Path) -> str:
     return compiler[1]
 
 
-def has_sanitizers(compiler: str) -> bool:
+def has_sanitizers(compiler: str, nice_val: int | None, ionice_cls: int | None) -> bool:
     with tempfile.TemporaryDirectory(prefix="umoria-sanitizer-probe-") as probe:
         executable = Path(probe) / "probe"
         result = subprocess.run(
-            [compiler, "-fsanitize=address,undefined", "-x", "c++", "-", "-o", str(executable)],
+            wrap_priority([compiler, "-fsanitize=address,undefined", "-x", "c++", "-", "-o", str(executable)], nice_val, ionice_cls),
             input="int main() { return 0; }\n",
             text=True,
             capture_output=True,
@@ -194,7 +194,7 @@ def main() -> int:
                 run_step(["ctest", "--test-dir", str(ub_dir), "--output-on-failure", "--parallel", str(args.jobs)], args.nice, args.ionice)
                 executed.append("full: UB-trap CTest")
 
-            if args.sanitizers or (platform.system() == "Linux" and has_sanitizers(configured_compiler(build_dir))):
+            if args.sanitizers or (platform.system() == "Linux" and has_sanitizers(configured_compiler(build_dir), args.nice, args.ionice)):
                 san_env = os.environ.copy()
                 san_env["ASAN_OPTIONS"] = "detect_leaks=1"
                 san_env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
@@ -247,6 +247,10 @@ def main() -> int:
                     "5",
                     "--jobs",
                     str(args.jobs),
+                    "--nice",
+                    str(args.nice),
+                    "--ionice",
+                    str(args.ionice),
                 ],
                 args.nice,
                 args.ionice,
@@ -282,7 +286,7 @@ def main() -> int:
                     index, note = item
                     subdir = Path(gcov_tmp) / str(index)
                     subdir.mkdir()
-                    return subprocess.check_output(["gcov", str(note)], cwd=subdir, text=True)
+                    return subprocess.check_output(wrap_priority(["gcov", str(note)], args.nice, args.ionice), cwd=subdir, text=True)
 
                 with ThreadPoolExecutor(max_workers=args.jobs) as pool:
                     outputs = [future.result() for future in (pool.submit(gcov_one, item) for item in enumerate(notes))]

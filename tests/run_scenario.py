@@ -15,13 +15,15 @@ def main():
     source.add_argument('--script', type=Path, help='Text commands instead of stdin')
     source.add_argument('--scenario', type=Path, help='Declarative JSON fixture, actions, and expectations')
     parser.add_argument('--timeout', type=float, default=15)
+    parser.add_argument('--nice', type=int, default=10)
+    parser.add_argument('--ionice', type=int, default=3)
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('--timeout must be finite and positive')
     if args.scenario and args.map:
         parser.error('--scenario specifies its own fixture; omit --map')
     try:
-        executor = ScenarioExecutor(args.build_dir, args.timeout)
+        executor = ScenarioExecutor(args.build_dir, args.timeout, args.nice, args.ionice)
     except ValueError as error:
         parser.error(str(error))
     if args.scenario:
