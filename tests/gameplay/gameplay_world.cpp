@@ -637,6 +637,36 @@ bool runWorldScenario(GameDriver &driver, const std::string &name, Coord_t start
         changeCharacterName();
         return true;
     }
+    if (name == "dungeon-tile-symbols") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        config::options::highlight_seams = true;
+        auto &magma = dg.floor[start.y - 1][start.x + 1];
+        magma.feature_id = TILE_MAGMA_WALL;
+        magma.permanent_light = true;
+        magma.treasure_id = 0;
+        CHECK(caveGetTileSymbol(Coord_t{start.y - 1, start.x + 1}) == '%');
+        auto &granite = dg.floor[start.y + 1][start.x + 1];
+        granite.feature_id = TILE_GRANITE_WALL;
+        granite.permanent_light = true;
+        granite.treasure_id = 0;
+        CHECK(caveGetTileSymbol(Coord_t{start.y + 1, start.x + 1}) == '#');
+        config::options::highlight_seams = false;
+        CHECK(caveGetTileSymbol(Coord_t{start.y - 1, start.x + 1}) == '#');
+        return true;
+    }
+    if (name == "score-open-failure") {
+        // With no score file present, both writers report the open failure.
+        (void) std::remove(config::files::scores.c_str());
+        driver.terminal.autoPaginate(true);
+        game.noscore = 0;
+        panic_save = false;
+        recordNewHighScore();
+        CHECK(messageContains(driver, "Error opening score file '" + config::files::scores + "'."));
+        showScoresScreen();
+        CHECK(messageContains(driver, "Error opening score file '" + config::files::scores + "'."));
+        return true;
+    }
     if (name == "look-basic") {
         message_ready_to_print = false;
         driver.keys(std::string(1, ESCAPE));

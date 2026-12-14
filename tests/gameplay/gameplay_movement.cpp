@@ -4,6 +4,52 @@
 bool runMovementScenario(GameDriver &driver, const std::string &name, Coord_t start) {
     (void) driver;
     (void) start;
+    if (name == "movement-light-door-and-run") {
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        int door_id = popt();
+        inventoryItemCopyTo(config::dungeon::objects::OBJ_CLOSED_DOOR, game.treasure.list[door_id]);
+        auto &door = dg.floor[start.y][start.x + 2];
+        door.treasure_id = (uint8_t) door_id;
+        door.feature_id = TILE_BLOCKED_FLOOR;
+        door.field_mark = false;
+        door.temporary_light = false;
+        door.permanent_light = false;
+
+        // Carry a lit torch so movement updates nearby field marks.
+        int torch_id = -1;
+        for (int i = 0; i < MAX_OBJECTS_IN_GAME; ++i)
+            if (game_objects[i].category_id == TV_LIGHT) {
+                torch_id = i;
+                break;
+            }
+        CHECK(torch_id >= 0);
+        auto &torch = py.inventory[PlayerEquipment::Light];
+        inventoryItemCopyTo(torch_id, torch);
+        torch.misc_use = 100;
+        py.equipment_count = 1;
+        py.pack.weight += torch.weight;
+        py.carrying_light = true;
+
+        // A normal step lights the neighbouring visible door tile.
+        driver.keys("6");
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.x == start.x + 1);
+        CHECK(door.field_mark);
+        CHECK(py.temporary_light_only);
+
+        // Running east (without printing the player) clears that light mode.
+        door.treasure_id = 0;
+        door.feature_id = TILE_CORR_FLOOR;
+        door.field_mark = false;
+        const bool print_self = config::options::run_print_self;
+        config::options::run_print_self = false;
+        driver.run(6);
+        CHECK(driver.step() == DungeonStep::TurnCompleted);
+        CHECK(py.pos.x == start.x + 2);
+        CHECK(!py.temporary_light_only);
+        config::options::run_print_self = print_self;
+        return true;
+    }
     if (name == "game-door-jam-nondoor") {
         driver.world.object("ration", start.y, start.x + 1, 1);
         driver.world.option("random_monsters", 0);

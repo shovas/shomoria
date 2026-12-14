@@ -860,6 +860,224 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(messageContains(driver, "bright flash"));
         return true;
     }
+    if (name == "spell-sleep-lit-immune") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("skeleton_orc", start.y, start.x + 2, 20, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        monster.lit = true;
+        CHECK(!spellSleepMonster(start, 6));
+        CHECK(messageContains(driver, "is unaffected."));
+        CHECK((creature_recall[monster.creature_id].defenses & config::monsters::defense::CD_NO_SLEEP) != 0);
+        CHECK(monster.sleep_count == 10);
+        return true;
+    }
+    if (name == "spell-polymorph-winning-unaffected") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("balrog", start.y, start.x + 2, 100, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        monster.lit = true;
+        const int creature_id = monster.creature_id;
+        CHECK(!spellPolymorphMonster(start, 6));
+        CHECK(messageContains(driver, "The Balrog is unaffected."));
+        CHECK(dg.floor[start.y][start.x + 2].creature_id > 1);
+        CHECK(monsters[dg.floor[start.y][start.x + 2].creature_id].creature_id == creature_id);
+        return true;
+    }
+    if (name == "spell-speed-all-winning-unaffected") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("balrog", start.y, start.x + 2, 100, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        monster.lit = true;
+        const int speed = monster.speed;
+        CHECK(!spellSpeedAllMonsters(-1));
+        CHECK(monster.speed == speed);
+        CHECK(messageContains(driver, "The Balrog is unaffected."));
+        return true;
+    }
+    if (name == "spell-genocide-cancel-and-winning") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("balrog", start.y, start.x + 2, 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        driver.keys(std::string(1, ESCAPE));
+        CHECK(!spellGenocide());
+        driver.keys("B");
+        CHECK(!spellGenocide());
+        CHECK(messageContains(driver, "The Balrog is unaffected."));
+        CHECK(dg.floor[start.y][start.x + 2].creature_id > 1);
+        CHECK(!driver.terminal.inputReady());
+        return true;
+    }
+    if (name == "spell-dispel-undead-dissolves") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("skeleton_orc", start.y, start.x + 2, 5, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        monster.lit = true;
+        bool dispelled = false;
+        for (uint32_t seed = 1; seed <= 10 && !dispelled; ++seed) {
+            setRandomSeed(seed);
+            dispelled = spellDispelCreature(config::monsters::defense::CD_UNDEAD, 50) && dg.floor[start.y][start.x + 2].creature_id == 0;
+        }
+        CHECK(dispelled);
+        CHECK(messageContains(driver, "dissolves!"));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-turn-undead-unaffected") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("skeleton_orc", start.y, start.x + 2, 20, 10);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.level = 1;
+        auto &monster = monsters[dg.floor[start.y][start.x + 2].creature_id];
+        monster.lit = true;
+        bool unaffected = false;
+        for (uint32_t seed = 1; seed <= 100 && !unaffected; ++seed) {
+            monster.confused_amount = 0;
+            const size_t before = driver.snapshot().messages.size();
+            setRandomSeed(seed);
+            (void) spellTurnUndead();
+            const auto &messages = driver.snapshot().messages;
+            for (size_t i = before; i < messages.size(); ++i)
+                unaffected = unaffected || messages[i].find("is unaffected.") != std::string::npos;
+        }
+        CHECK(unaffected);
+        CHECK(monster.confused_amount == 0);
+        return true;
+    }
+    if (name == "spell-slow-poison-floor") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.flags.poisoned = 1;
+        CHECK(spellSlowPoison());
+        CHECK(py.flags.poisoned == 1);
+        CHECK(messageContains(driver, "effect of the poison has been reduced"));
+        py.flags.poisoned = 0;
+        CHECK(!spellSlowPoison());
+        return true;
+    }
+    if (name == "spell-destroy-area-object") {
+        driver.world.option("random_monsters", 0);
+        driver.world.object("dagger", start.y, start.x + 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        CHECK(dg.floor[start.y][start.x + 1].treasure_id != 0);
+        spellDestroyArea(start);
+        CHECK(dg.floor[start.y][start.x + 1].treasure_id == 0);
+        CHECK(messageContains(driver, "searing blast of light"));
+        return true;
+    }
+    if (name == "spell-surround-doors-replaces-object") {
+        driver.world.option("random_monsters", 0);
+        driver.world.object("dagger", start.y, start.x + 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        CHECK(dg.floor[start.y][start.x + 1].treasure_id != 0);
+        CHECK(spellSurroundPlayerWithDoors());
+        auto &door = dg.floor[start.y][start.x + 1];
+        CHECK(door.feature_id == TILE_BLOCKED_FLOOR);
+        CHECK(door.treasure_id != 0 && game.treasure.list[door.treasure_id].category_id == TV_CLOSED_DOOR);
+        return true;
+    }
+    if (name == "spell-enchant-item-reroll") {
+        bool rerolled = false;
+        for (uint32_t seed = 1; seed <= 10000 && !rerolled; ++seed) {
+            setRandomSeed(seed);
+            int16_t plusses = 10;
+            rerolled = spellEnchantItem(plusses, 10) && plusses == 11;
+        }
+        CHECK(rerolled);
+        int16_t plusses = 5;
+        CHECK(!spellEnchantItem(plusses, 0) && plusses == 5);
+        return true;
+    }
+    if (name == "spell-lose-exp-levels") {
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.max_hp = py.misc.current_hp = 1000;
+        const int32_t threshold = (int32_t) (py.base_exp_levels[3] * py.misc.experience_factor / 100);
+        py.misc.class_id = 1;
+        py.misc.level = 5;
+        py.misc.exp = threshold;
+        spellLoseEXP(1);
+        CHECK(py.misc.level == 4);
+        py.misc.class_id = 2;
+        py.misc.level = 5;
+        py.misc.exp = threshold;
+        spellLoseEXP(1);
+        CHECK(py.misc.level == 4);
+        return true;
+    }
+    if (name == "spell-map-area-door-mark") {
+        driver.world.option("random_monsters", 0);
+        driver.world.object("closed_door", start.y, start.x + 1, 1);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &door = dg.floor[start.y][start.x + 1];
+        door.field_mark = false;
+        spellMapCurrentArea();
+        CHECK(door.field_mark);
+        return true;
+    }
+    if (name == "spell-fireball-range-and-treasure-recall") {
+        driver.world.option("random_monsters", 0);
+        for (int x = start.x; x <= start.x + 25; ++x)
+            driver.world.terrain(start.y, x, "floor", 1);
+        driver.world.monster("giant_white_centipede", start.y, start.x + 3, 20, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        auto &monster = monsters[dg.floor[start.y][start.x + 3].creature_id];
+        monster.lit = true;
+        const int creature_id = monster.creature_id;
+        creature_recall[creature_id].movement |= (3u << config::monsters::move::CM_TR_SHIFT);
+        spellFireBall(start, 6, 50, MagicSpellFlags::Fire, "fireball");
+        CHECK(dg.floor[start.y][start.x + 3].creature_id == 0);
+        CHECK((creature_recall[creature_id].movement & config::monsters::move::CM_TREASURE) == (3u << config::monsters::move::CM_TR_SHIFT));
+        const int hp = py.misc.current_hp;
+        spellFireBall(start, 6, 5, MagicSpellFlags::Fire, "fireball");
+        CHECK(py.misc.current_hp == hp);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "spell-fireball-minimum-player-damage") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("kobold", start.y, start.x + 1, 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.max_hp = py.misc.current_hp = 100;
+        const int monster_id = dg.floor[start.y][start.x + 1].creature_id;
+        // A one-point breath centred two tiles away rounds to zero at the
+        // player, so the minimum of one point of damage is applied instead.
+        spellBreath(Coord_t{start.y, start.x + 2}, monster_id, 1, MagicSpellFlags::Fire, "flames");
+        CHECK(py.misc.current_hp == 99);
+        return true;
+    }
+    if (name == "spell-teleport-player-widening") {
+        driver.world.option("random_monsters", 0);
+        driver.world.monster("skeleton_orc", start.y, start.x + 2, 20, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const Coord_t target{start.y, start.x + 2};
+        bool widened = false;
+        for (uint32_t seed = 1; seed <= 500 && !widened; ++seed) {
+            setRandomSeed(seed);
+            spellTeleportPlayerTo(target);
+            widened = coordDistanceBetween(py.pos, target) >= 2;
+            if (!widened)
+                dungeonMoveCreatureRecord(py.pos, start);
+        }
+        CHECK(widened);
+        CHECK(coordDistanceBetween(py.pos, target) >= 2);
+        return true;
+    }
     if (name == "spell-area-monster-effects") {
         driver.world.option("random_monsters", 0);
         driver.world.terrain(start.y + 2, start.x, "floor", 1);
@@ -1425,6 +1643,10 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         CHECK(spellChangeMonsterHitPoints(start, 6, 16));
         CHECK(target_tile.creature_id == 0 && next_free_monster_id == monster_count - 1);
         CHECK(messageContains(driver, "dies in a fit of agony"));
+        // Rays aimed at the corridor wall change nothing (direction 8 is north).
+        CHECK(!spellChangeMonsterHitPoints(start, 8, -5));
+        CHECK(!spellSpeedMonster(start, 8, 1));
+        CHECK(!spellSleepMonster(start, 8));
         checkGameInvariants();
         return true;
     }

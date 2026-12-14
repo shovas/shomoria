@@ -288,6 +288,49 @@ set_tests_properties(
     gameplay.store-purchase-price-clamps gameplay.store-sell-adjustment-clamps gameplay.ui-inventory-picker-flip-erase-equipment
     gameplay.ui-inventory-picker-equipment-gap gameplay.combat-arrow-consume gameplay.combat-negative-damage gameplay.combat-confuse-immune
     gameplay.combat-confuse-extend PROPERTIES LABELS "headless;gameplay")
+add_headless_test(gameplay.monster-attack-sustained-effects umoria_gameplay_tests monster-attack-sustained-effects)
+add_headless_test(gameplay.monster-attack-paralysis-outcomes umoria_gameplay_tests monster-attack-paralysis-outcomes)
+add_headless_test(gameplay.monster-attack-steal-all-gold umoria_gameplay_tests monster-attack-steal-all-gold)
+add_headless_test(gameplay.monster-attack-disenchant umoria_gameplay_tests monster-attack-disenchant)
+add_headless_test(gameplay.monster-confusing-hands-extend umoria_gameplay_tests monster-confusing-hands-extend)
+add_headless_test(gameplay.monster-confusing-hands-recall umoria_gameplay_tests monster-confusing-hands-recall)
+add_headless_test(gameplay.monster-four-attacks umoria_gameplay_tests monster-four-attacks)
+add_headless_test(gameplay.monster-kills-player-recall umoria_gameplay_tests monster-kills-player-recall)
+add_headless_test(gameplay.monster-spell-kills-player-recall umoria_gameplay_tests monster-spell-kills-player-recall)
+add_headless_test(gameplay.monster-resting-single-attack umoria_gameplay_tests monster-resting-single-attack)
+add_headless_test(gameplay.monster-only-magic-recall umoria_gameplay_tests monster-only-magic-recall)
+add_headless_test(gameplay.monster-aggravate-wake umoria_gameplay_tests monster-aggravate-wake)
+add_headless_test(gameplay.monster-stun-instant-recover umoria_gameplay_tests monster-stun-instant-recover)
+add_headless_test(gameplay.monster-dead-record-skip umoria_gameplay_tests monster-dead-record-skip)
+add_headless_test(gameplay.monster-death-object-drop umoria_gameplay_tests monster-death-object-drop)
+add_headless_test(gameplay.spell-sleep-lit-immune umoria_gameplay_tests spell-sleep-lit-immune)
+add_headless_test(gameplay.spell-polymorph-winning-unaffected umoria_gameplay_tests spell-polymorph-winning-unaffected)
+add_headless_test(gameplay.spell-speed-all-winning-unaffected umoria_gameplay_tests spell-speed-all-winning-unaffected)
+add_headless_test(gameplay.spell-genocide-cancel-and-winning umoria_gameplay_tests spell-genocide-cancel-and-winning)
+add_headless_test(gameplay.spell-dispel-undead-dissolves umoria_gameplay_tests spell-dispel-undead-dissolves)
+add_headless_test(gameplay.spell-turn-undead-unaffected umoria_gameplay_tests spell-turn-undead-unaffected)
+add_headless_test(gameplay.spell-slow-poison-floor umoria_gameplay_tests spell-slow-poison-floor)
+add_headless_test(gameplay.spell-destroy-area-object umoria_gameplay_tests spell-destroy-area-object)
+add_headless_test(gameplay.spell-surround-doors-replaces-object umoria_gameplay_tests spell-surround-doors-replaces-object)
+add_headless_test(gameplay.spell-enchant-item-reroll umoria_gameplay_tests spell-enchant-item-reroll)
+add_headless_test(gameplay.spell-lose-exp-levels umoria_gameplay_tests spell-lose-exp-levels)
+add_headless_test(gameplay.spell-map-area-door-mark umoria_gameplay_tests spell-map-area-door-mark)
+add_headless_test(gameplay.spell-fireball-range-and-treasure-recall umoria_gameplay_tests spell-fireball-range-and-treasure-recall)
+add_headless_test(gameplay.spell-fireball-minimum-player-damage umoria_gameplay_tests spell-fireball-minimum-player-damage)
+add_headless_test(gameplay.spell-teleport-player-widening umoria_gameplay_tests spell-teleport-player-widening)
+add_headless_test(gameplay.dungeon-tile-symbols umoria_gameplay_tests dungeon-tile-symbols)
+add_headless_test(gameplay.score-open-failure umoria_gameplay_tests score-open-failure)
+add_headless_test(gameplay.movement-light-door-and-run umoria_gameplay_tests movement-light-door-and-run)
+set_tests_properties(
+    gameplay.monster-attack-sustained-effects gameplay.monster-attack-paralysis-outcomes gameplay.monster-attack-steal-all-gold gameplay.monster-attack-disenchant
+    gameplay.monster-confusing-hands-extend gameplay.monster-confusing-hands-recall gameplay.monster-four-attacks gameplay.monster-kills-player-recall
+    gameplay.monster-spell-kills-player-recall gameplay.monster-resting-single-attack gameplay.monster-only-magic-recall gameplay.monster-aggravate-wake
+    gameplay.monster-stun-instant-recover gameplay.monster-dead-record-skip gameplay.monster-death-object-drop gameplay.spell-sleep-lit-immune
+    gameplay.spell-polymorph-winning-unaffected gameplay.spell-speed-all-winning-unaffected gameplay.spell-genocide-cancel-and-winning
+    gameplay.spell-dispel-undead-dissolves gameplay.spell-turn-undead-unaffected gameplay.spell-slow-poison-floor gameplay.spell-destroy-area-object
+    gameplay.spell-surround-doors-replaces-object gameplay.spell-enchant-item-reroll gameplay.spell-lose-exp-levels gameplay.spell-map-area-door-mark
+    gameplay.spell-fireball-range-and-treasure-recall gameplay.spell-fireball-minimum-player-damage gameplay.spell-teleport-player-widening
+    gameplay.dungeon-tile-symbols gameplay.score-open-failure gameplay.movement-light-door-and-run PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-select-across-menus umoria_gameplay_tests ui-inventory-select-across-menus)
 set_tests_properties(gameplay.ui-inventory-select-across-menus PROPERTIES LABELS "headless;gameplay")
 add_headless_test(gameplay.ui-inventory-picker-input umoria_gameplay_tests ui-inventory-picker-input)

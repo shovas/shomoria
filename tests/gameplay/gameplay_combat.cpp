@@ -240,6 +240,335 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         checkGameInvariants();
         return true;
     }
+    if (name == "monster-attack-sustained-effects") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        const Coord_t target = monsters[monster_id].pos;
+        auto strike = [&](uint8_t attack_id, const char *expected) {
+            creatures_list[creature_id].damage[0] = attack_id;
+            for (uint32_t seed = 1; seed <= 200; ++seed) {
+                auto &monster = monsters[monster_id];
+                if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                    dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+                monster.pos = target;
+                dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+                monster.sleep_count = 0;
+                py.misc.current_hp = py.misc.max_hp;
+                const size_t before = driver.snapshot().messages.size();
+                setRandomSeed(seed);
+                updateMonsters(true);
+                const auto &messages = driver.snapshot().messages;
+                bool hit = false;
+                for (size_t i = before; i < messages.size(); ++i)
+                    hit = hit || messages[i].find(expected) != std::string::npos;
+                if (hit)
+                    return;
+            }
+        };
+
+        py.flags.sustain_str = true;
+        strike(80, "You feel weaker for a moment, but it passes.");
+        py.flags.sustain_dex = true;
+        strike(176, "You feel clumsy for a moment, but it passes.");
+        py.flags.sustain_con = true;
+        strike(183, "Your body resists the effects of the disease.");
+        py.flags.sustain_int = true;
+        strike(184, "But your mind quickly clears.");
+        CHECK(messageContains(driver, "You have trouble thinking clearly."));
+        py.flags.sustain_wis = true;
+        strike(185, "Your wisdom is sustained.");
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-attack-paralysis-outcomes") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        creatures_list[creature_id].damage[0] = 145;
+        const Coord_t target = monsters[monster_id].pos;
+        auto strike = [&]() {
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = target;
+            dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            py.misc.current_hp = py.misc.max_hp;
+            py.flags.free_action = false;
+            setRandomSeed(70);
+            updateMonsters(true);
+        };
+
+        py.misc.saving_throw = 1000;
+        py.flags.paralysis = 0;
+        strike();
+        CHECK(messageContains(driver, "You resist the effects!"));
+        CHECK(py.flags.paralysis == 0);
+
+        py.misc.saving_throw = -100;
+        strike();
+        CHECK(messageContains(driver, "You are paralyzed."));
+        CHECK(py.flags.paralysis > 0);
+
+        // Already paralyzed: a failed save leaves the counter untouched.
+        py.flags.paralysis = 5;
+        strike();
+        CHECK(py.flags.paralysis == 5);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-attack-steal-all-gold") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int creature_id = monsters[monster_id].creature_id;
+        creatures_list[creature_id].damage[0] = 148;
+        const Coord_t target = monsters[monster_id].pos;
+        py.stats.used[PlayerAttr::A_DEX] = 0;
+        py.flags.paralysis = 0;
+        bool stole = false;
+        for (uint32_t seed = 1; seed <= 100 && !stole; ++seed) {
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = target;
+            dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            monster.distance_from_player = 1;
+            py.misc.au = 1;
+            setRandomSeed(seed);
+            updateMonsters(true);
+            stole = py.misc.au == 0;
+        }
+        CHECK(stole);
+        CHECK(messageContains(driver, "Your purse feels lighter."));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-attack-disenchant") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        creatures_list[creature_id].damage[0] = 204;
+        const Coord_t target = monsters[monster_id].pos;
+        auto &wielded = py.inventory[PlayerEquipment::Wield];
+        inventoryItemCopyTo(WorldBuilder::itemId("dagger"), wielded);
+        py.equipment_count = 1;
+        py.pack.weight += wielded.weight;
+        bool disenchanted = false;
+        for (uint32_t seed = 1; seed <= 300 && !disenchanted; ++seed) {
+            wielded.to_hit = 3;
+            wielded.to_damage = 3;
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = target;
+            dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            const size_t before = driver.snapshot().messages.size();
+            setRandomSeed(seed);
+            updateMonsters(true);
+            const auto &messages = driver.snapshot().messages;
+            for (size_t i = before; i < messages.size(); ++i)
+                disenchanted = disenchanted || messages[i].find("static feeling") != std::string::npos;
+        }
+        CHECK(disenchanted);
+        CHECK(wielded.to_hit < 3 || wielded.to_damage < 3);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-confusing-hands-extend") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const Coord_t target = monsters[monster_id].pos;
+        bool extended = false;
+        for (uint32_t seed = 1; seed <= 500 && !extended; ++seed) {
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = target;
+            dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            monster.confused_amount = 4;
+            py.flags.confuse_monster = true;
+            py.misc.current_hp = py.misc.max_hp;
+            setRandomSeed(seed);
+            updateMonsters(true);
+            extended = !py.flags.confuse_monster && monsters[monster_id].confused_amount == 6;
+        }
+        CHECK(extended);
+        CHECK(!py.flags.confuse_monster);
+        CHECK(messageContains(driver, "appears confused"));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-confusing-hands-recall") {
+        int monster_id = addCombatant(driver, "skeleton_orc", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        const Coord_t target = monsters[monster_id].pos;
+        bool recalled = false;
+        for (uint32_t seed = 1; seed <= 300 && !recalled; ++seed) {
+            auto &monster = monsters[monster_id];
+            if ((monster.pos.y != target.y || monster.pos.x != target.x) && dg.floor[monster.pos.y][monster.pos.x].creature_id == monster_id)
+                dg.floor[monster.pos.y][monster.pos.x].creature_id = 0;
+            monster.pos = target;
+            dg.floor[target.y][target.x].creature_id = (uint8_t) monster_id;
+            monster.sleep_count = 0;
+            monster.confused_amount = 0;
+            py.flags.confuse_monster = true;
+            py.misc.current_hp = py.misc.max_hp;
+            setRandomSeed(seed);
+            updateMonsters(true);
+            recalled = (creature_recall[creature_id].defenses & config::monsters::defense::CD_NO_SLEEP) != 0;
+        }
+        CHECK(recalled);
+        CHECK(messageContains(driver, "is unaffected."));
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-four-attacks") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        auto &creature = creatures_list[creature_id];
+        creature.damage[1] = creature.damage[2] = creature.damage[3] = creature.damage[0];
+        const int initial_hp = py.misc.current_hp;
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(py.misc.current_hp < initial_hp);
+        CHECK(creature_recall[creature_id].attacks[3] > 0);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-kills-player-recall") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        py.misc.current_hp = 0;
+        const int creature_id = monsters[monster_id].creature_id;
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(game.character_is_dead);
+        CHECK(creature_recall[creature_id].deaths == 1);
+        return true;
+    }
+    if (name == "monster-spell-kills-player-recall") {
+        int monster_id = addCombatant(driver, "kobold", 1000, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        py.misc.current_hp = 0;
+        py.misc.saving_throw = -100;
+        const int creature_id = monsters[monster_id].creature_id;
+        castMonsterSpell(monster_id, config::monsters::spells::CS_SER_WND);
+        CHECK(game.character_is_dead);
+        CHECK(creature_recall[creature_id].deaths >= 1);
+        return true;
+    }
+    if (name == "monster-resting-single-attack") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        monsters[monster_id].speed = 5;
+        py.flags.rest = 1;
+        const int creature_id = monsters[monster_id].creature_id;
+        const int attacks_before = creature_recall[creature_id].attacks[0];
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(creature_recall[creature_id].attacks[0] == attacks_before + 1);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-only-magic-recall") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        const int creature_id = monsters[monster_id].creature_id;
+        creatures_list[creature_id].movement = config::monsters::move::CM_ONLY_MAGIC;
+        for (int i = 0; i < 25; ++i)
+            updateMonsters(true);
+        CHECK(creature_recall[creature_id].attacks[0] >= 21);
+        CHECK((creature_recall[creature_id].movement & config::monsters::move::CM_ONLY_MAGIC) != 0);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-aggravate-wake") {
+        int monster_id = addCombatant(driver, "kobold", 100, 500);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        py.misc.ac = -100;
+        py.flags.aggravate = true;
+        monsters[monster_id].lit = true;
+        const int initial_hp = py.misc.current_hp;
+        setRandomSeed(70);
+        updateMonsters(true);
+        CHECK(monsters[monster_id].sleep_count == 0);
+        CHECK(py.misc.current_hp < initial_hp);
+        checkGameInvariants();
+        return true;
+    }
+    if (name == "monster-stun-instant-recover") {
+        int monster_id = addCombatant(driver, "balrog", 1000, 0);
+        driver.finalizeFixture();
+        driver.terminal.autoPaginate(true);
+        monsters[monster_id].lit = true;
+        monsters[monster_id].stunned_amount = 1;
+        setRandomSeed(1);
+        updateMonsters(true);
+        CHECK(monsters[monster_id].stunned_amount == 0);
+        CHECK(messageContains(driver, "recovers and glares at you"));
+        return true;
+    }
+    if (name == "monster-dead-record-skip") {
+        int monster_id = addCombatant(driver, "kobold", 100, 0);
+        driver.finalizeFixture();
+        monsters[monster_id].hp = -1;
+        updateMonsters(true);
+        // The stale record is blanked (the tile was cleared by its killer).
+        CHECK(monsters[monster_id].creature_id == 0);
+        return true;
+    }
+    if (name == "monster-death-object-drop") {
+        int monster_id = addCombatant(driver, "kobold", 1, 0);
+        driver.enableInvariantChecks();
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        driver.keys(std::string(64, ' '));
+        Coord_t death_position = monsters[monster_id].pos;
+        int creature_id = monsters[monster_id].creature_id;
+        monsters[monster_id].lit = true;
+        creatures_list[creature_id].movement = config::monsters::move::CM_CARRY_OBJ | config::monsters::move::CM_1D2_OBJ;
+        creature_recall[creature_id].movement |= (3u << config::monsters::move::CM_TR_SHIFT);
+        int result = monsterTakeHit(monster_id, 1000);
+        CHECK(result == creature_id);
+        CHECK(dg.floor[death_position.y][death_position.x].creature_id == 0);
+        CHECK(creature_recall[creature_id].kills > 0);
+        CHECK((creature_recall[creature_id].movement & config::monsters::move::CM_TREASURE) == (3u << config::monsters::move::CM_TR_SHIFT));
+        int dropped_objects = 0;
+        for (int y = death_position.y - 3; y <= death_position.y + 3; ++y)
+            for (int x = death_position.x - 3; x <= death_position.x + 3; ++x) {
+                uint8_t item_id = dg.floor[y][x].treasure_id;
+                if (item_id != 0)
+                    dropped_objects += game.treasure.list[item_id].category_id != TV_GOLD;
+            }
+        CHECK(dropped_objects > 0);
+        return true;
+    }
     if (name == "combat-retaliation") {
         int monster_id = addCombatant(driver, "grey_mushroom_patch", 20, 0);
         monsters[monster_id].speed = 1;
