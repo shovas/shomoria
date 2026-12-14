@@ -864,74 +864,25 @@ mission active. The current evidence establishes progress toward it.
 
 ## Planned next steps
 
-### 1. Restore instruction readability and settle the size policy
-
-- Re-flow `../umoria/AGENTS.md` to remove the byte-trim mangling
-  (mid-sentence line breaks, `` `nice`10 `` missing a space).
-- Decide the size policy after re-flowing: the 8,192-byte target
-  with a 10,240-byte hard budget. Restoring readability will
-  exceed the target; either raise the target or accept the
-  warning and keep the progressive-disclosure split (full
-  rules in the Copilot instructions).
-- Decision: keep the codified size policy (8,192-byte target,
-  10,240-byte hard budget) and accept the resulting warning;
-  the full rules also live in the Copilot instructions
-  (progressive disclosure).
-- Re-run `knowledge/check_index.py` after the instruction
-  link changes.
-
-### 2. Fresh-copy portability verification
-
-- Copy the repository to a different path (and a clean
-  environment), configure from scratch with CMake, and run
-  `--mode quick` then `--mode normal`.
-- Compare against budgets: quick ≤60s (prefer ≤10s), normal
-  ≤5min.
-- Check for hardwired paths; record any necessary hardwired
-  paths in the tool initialization docs.
-
-### 3. Branch coverage measurement
-
-- Run `gcov -b` over the high-risk files (store haggling,
-  monster attacks, save/load) using the existing coverage
-  build data; record branch-site counts and how many branches
-  are taken.
-- Track branch coverage as a metric alongside line coverage.
-
-### 4. Upstream contribution preparation
-
-- Fetch `upstream/master` and audit the production diff (15
-  `src/` files: terminal-backend refactor plus bug fixes);
-  categorize refactor vs. behavior change.
-- Draft the PR description / changelog notes.
-- Extend upstream executable PTY comparisons to more inputs
-  (beyond the first save comparison).
-
-### 5. Performance baseline freeze
-
-- Freeze a normal-mode baseline (elapsed, peak RSS, storage
-  I/O per step) using the benchmark tooling; record in the
-  mission.
-
-### 6. Cross-platform checks
-
-- Document macOS and Windows CI needs (tests/README.md already
-  mentions macOS tests and Windows portable tests in CI).
-
-### 7. Environment-bound line decisions
+### 1. Environment-bound line decisions
 
 - Decide on fault injection for save-close (6 lines) and
   setuid/setgid (4 lines), or accept them as environment-bound.
 - Decide on a coverage-exclusion policy for the 83 remaining
   proven-defensive lines (exclusions vs. dead-code removal).
 
-### 8. Generated save/reload equivalence and harness expansion
+### 2. Generated save/reload equivalence and harness expansion
 
 - Add generated save/reload properties over generated
   inventories.
 - Add a scenario manifest shared by dispatch and CTest.
 - Add fuller monster and store behavior assertions.
 - Review signed arithmetic at the haggle offer boundary.
+
+### 3. Upstream executable comparison extension
+
+- Extend upstream executable PTY comparisons to more inputs
+  (beyond the first save comparison).
 
 ### Draft PR description
 
