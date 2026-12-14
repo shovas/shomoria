@@ -34,6 +34,20 @@ references that identify additional required instructions, continuing until
 you have the full applicable instruction set. A document merely cited as
 background or evidence is not automatically an instruction source.
 
+## Reference knowledge
+
+The sibling documentation checkout maintains persistent project memory in
+`../umoria_review/knowledge/` (`INDEX.md` master discovery index,
+`SUMMARY.md`, `SOURCES.md`, `topics/`, `CHANGELOG.md`). At the start of
+substantive work, consult its `INDEX.md`, identify direct, synonymous,
+indirect, and adjacent relevant topics, and read the relevant
+summaries/topics first; then verify against the original sources — never
+rely solely on memory or summaries when originals are available. Use
+targeted search and partial reads rather than loading whole collections.
+When discovering or applying facts, update the affected indexes/docs,
+correct stale claims, and identify unindexed material (see
+`knowledge/check_index.py` in that checkout).
+
 ## Project documentation
 
 Maintain concise, actionable, user-oriented Markdown. The four end-user
