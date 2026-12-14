@@ -79,6 +79,7 @@ static void test(const std::string &name) {
         CHECK(driver.terminal.cell(y, x).foreground == TerminalColor::Default);
         putString("text", Coord_t{1, 1});
         CHECK(driver.terminal.cell(1, 1).foreground == TerminalColor::Default);
+        putString("clipped", Coord_t{1, 100});
     } else if (name == "prompts") {
         driver.keys("yn\033");
         CHECK(getInputConfirmation("Proceed?"));
@@ -90,6 +91,14 @@ static void test(const std::string &name) {
         CHECK(std::string(value) == "Her o");
         driver.keys("\033");
         CHECK(!getStringInput(value, Coord_t{4, 2}, 19));
+        message_ready_to_print = true;
+        driver.keys(" ");
+        eraseLine(Coord_t{MSG_LINE, 0});
+        CHECK(!message_ready_to_print);
+        driver.keys(std::string("\x12") + "r");
+        CHECK(getKeyInput() == 'r');
+        driver.keys("y");
+        CHECK(getInputConfirmationWithAbort(70, "Proceed?") == 1);
     } else if (name == "timeouts") {
         driver.keys("\033[1;");
         driver.terminal.timeout();

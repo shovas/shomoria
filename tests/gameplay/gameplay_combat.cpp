@@ -752,6 +752,153 @@ bool runCombatScenario(GameDriver &driver, const std::string &name, Coord_t star
         }
         return true;
     }
+    if (name == "recall-memory-branches") {
+        driver.world.option("random_monsters", 0);
+        CHECK(driver.step() == DungeonStep::NeedsInput);
+        auto recall = [&](int creature_id) {
+            clearScreen();
+            driver.keys(" ");
+            CHECK(memoryRecall(creature_id) == ' ');
+            std::istringstream screen(driver.terminal.screenText());
+            std::string text, word;
+            while (screen >> word)
+                text += word + ' ';
+            return text;
+        };
+        const int id = WorldBuilder::creatureId("kobold");
+        const Creature_t saved_creature = creatures_list[id];
+        const uint16_t saved_level = py.misc.level;
+        py.misc.level = 1;
+        auto reset = [&]() {
+            creatures_list[id] = saved_creature;
+            creature_recall[id] = Recall_t{};
+        };
+
+        // An unknown monster introduces movement with its own sentence.
+        reset();
+        creatures_list[id].level = 1;
+        creature_recall[id].movement = config::monsters::move::CM_MOVE_NORMAL;
+        CHECK(recall(id).find("It moves at normal speed") != std::string::npos);
+
+        // Speed adverbs for very slow and very fast creatures.
+        reset();
+        creatures_list[id].speed = 8;
+        creature_recall[id].movement = config::monsters::move::CM_MOVE_NORMAL;
+        CHECK(recall(id).find("incredibly slowly") != std::string::npos);
+
+        reset();
+        creatures_list[id].speed = 14;
+        creature_recall[id].movement = config::monsters::move::CM_MOVE_NORMAL;
+        CHECK(recall(id).find("unbelievably quickly") != std::string::npos);
+
+        // Non-moving monsters and pure spellcasters introduce themselves.
+        reset();
+        creature_recall[id].movement = config::monsters::move::CM_ATTACK_ONLY;
+        CHECK(recall(id).find("does not deign to chase intruders") != std::string::npos);
+
+        reset();
+        creature_recall[id].movement = config::monsters::move::CM_ONLY_MAGIC;
+        CHECK(recall(id).find("always moves and attacks by using magic") != std::string::npos);
+
+        // Animal kill description and a singular experience value.
+        reset();
+        creature_recall[id].kills = 1;
+        creatures_list[id].defenses = config::monsters::defense::CD_ANIMAL;
+        creatures_list[id].kill_exp_value = 1;
+        creatures_list[id].level = 1;
+        auto text = recall(id);
+        CHECK(text.find("natural") != std::string::npos);
+        CHECK(text.find("worth 1.00 point for a 1st level character") != std::string::npos);
+
+        // Breath resistance when the spell frequency is unknown.
+        reset();
+        creatures_list[id].spells = config::monsters::spells::CS_BR_LIGHT;
+        creature_recall[id].spells = config::monsters::spells::CS_BR_LIGHT;
+        CHECK(recall(id).find("It is resistant to") != std::string::npos);
+
+        // Three weaknesses exercise both list separators.
+        reset();
+        const uint16_t weaknesses = config::monsters::defense::CD_FROST | config::monsters::defense::CD_FIRE | config::monsters::defense::CD_POISON;
+        creatures_list[id].defenses = weaknesses;
+        creature_recall[id].defenses = weaknesses;
+        text = recall(id);
+        CHECK(text.find("susceptible to") != std::string::npos);
+        CHECK(text.find(" and ") != std::string::npos);
+
+        // Awareness extremes for fairly and very observant creatures.
+        reset();
+        creatures_list[id].sleep_counter = 8;
+        creature_recall[id].wake = 255;
+        CHECK(recall(id).find("is fairly observant of") != std::string::npos);
+
+        reset();
+        creatures_list[id].sleep_counter = 3;
+        creature_recall[id].wake = 255;
+        CHECK(recall(id).find("is very observant of") != std::string::npos);
+
+        // A frequent carrier with both random treasure bits.
+        reset();
+        creature_recall[id].movement = config::monsters::move::CM_CARRY_GOLD | (2u << config::monsters::move::CM_TR_SHIFT);
+        creatures_list[id].movement = config::monsters::move::CM_60_RANDOM | config::monsters::move::CM_90_RANDOM;
+        CHECK(recall(id).find("often carry") != std::string::npos);
+
+        // Out-of-range attack description and damage type ids are clamped.
+        reset();
+        creatures_list[id].damage[0] = 1;
+        creature_recall[id].attacks[0] = 255;
+        monster_attacks[1].description_id = 20;
+        monster_attacks[1].type_id = 0;
+        monster_attacks[1].dice = Dice_t{0, 0};
+        CHECK(recall(id).find("It can") != std::string::npos);
+        monster_attacks[1].description_id = 0;
+
+        reset();
+        creatures_list[id].damage[0] = 2;
+        creature_recall[id].attacks[0] = 255;
+        monster_attacks[2].description_id = 0;
+        monster_attacks[2].type_id = 25;
+        monster_attacks[2].dice = Dice_t{0, 0};
+        CHECK(recall(id).find("It can") != std::string::npos);
+        monster_attacks[2].type_id = 0;
+
+        // Experience-draining attacks use "by" before the damage dice.
+        reset();
+        creatures_list[id].damage[0] = 3;
+        creatures_list[id].level = 1;
+        creature_recall[id].attacks[0] = 255;
+        monster_attacks[3].description_id = 0;
+        monster_attacks[3].type_id = 19;
+        monster_attacks[3].dice = Dice_t{1, 1};
+        CHECK(recall(id).find("by 1d1") != std::string::npos);
+        monster_attacks[3].type_id = 0;
+        monster_attacks[3].dice = Dice_t{0, 0};
+
+        // Warm-blooded creatures that cannot be slept join both clauses.
+        reset();
+        const uint16_t warm = config::monsters::defense::CD_INFRA | config::monsters::defense::CD_NO_SLEEP;
+        creatures_list[id].defenses = warm;
+        creature_recall[id].defenses = warm;
+        CHECK(recall(id).find("and cannot be charmed or slept") != std::string::npos);
+
+        // Wizard-mode recall of a creature without a spell frequency.
+        reset();
+        creatures_list[id].spells = 0;
+        game.wizard_mode = true;
+        (void) recall(id);
+        game.wizard_mode = false;
+
+        // A memory with only attack knowledge is still considered known.
+        for (int cid = 0; cid < MON_MAX_CREATURES; ++cid)
+            creature_recall[cid] = Recall_t{};
+        creature_recall[id].attacks[0] = 1;
+        driver.keys("y ");
+        recallMonsterAttributes((char) creatures_list[id].sprite);
+
+        creatures_list[id] = saved_creature;
+        py.misc.level = saved_level;
+        checkGameInvariants();
+        return true;
+    }
     if (name == "monster-ai-and-attacks") {
         driver.world.option("random_monsters", 0);
         for (int y = 4; y <= 14; ++y)

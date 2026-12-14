@@ -185,7 +185,7 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         return true;
     }
     if (name.rfind("mage-", 0) == 0) {
-        if (name == "mage-detect-monsters" || name == "mage-sleep-monster" || name == "mage-speed-monster")
+        if (name == "mage-detect-monsters" || name == "mage-sleep-monster" || name == "mage-speed-monster" || name == "mage-sleep-all")
             driver.world.monster("kobold", py.pos.y, py.pos.x + 1, 1000, name == "mage-detect-monsters" ? 1000 : 0);
         if (name == "mage-wall-to-mud")
             driver.world.terrain(py.pos.y, py.pos.x + 1, "wall", 0);
@@ -193,10 +193,14 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
         bool is_cast = name == "mage-magic-missile" || name == "mage-failure" || name == "mage-faint-health" || name == "mage-cancel-spell" || name == "mage-cure-light" ||
                        name == "mage-haste-self" || name == "mage-out-of-mana" || name == "mage-detect-monsters" || name == "mage-light-area" || name == "mage-cure-poison" ||
                        name == "mage-create-food" || name == "mage-wall-to-mud" || name == "mage-sleep-monster" || name == "mage-speed-monster" ||
-                       name == "mage-create-food-occupied";
+                       name == "mage-create-food-occupied" || name == "mage-stinking-cloud" || name == "mage-identify" || name == "mage-sleep-all" ||
+                       name == "mage-word-of-destruction";
         int book_id =
             name == "mage-haste-self"                                  ? 321
             : name == "mage-cure-poison" || name == "mage-wall-to-mud" ? 319
+            : name == "mage-identify" || name == "mage-sleep-all"      ? 320
+            : name == "mage-word-of-destruction"                       ? 321
+            : name == "mage-stinking-cloud"                            ? 318
             : name == "mage-create-food" || name == "mage-create-food-occupied" || name == "mage-sleep-monster" || name == "mage-speed-monster" || name == "mage-faint-health"
                 ? 320
                 : 318;
@@ -204,21 +208,29 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
                        : name == "mage-detect-monsters"                                                                                    ? 1
                        : name == "mage-light-area"                                                                                         ? 3
                        : name == "mage-cure-light"                                                                                         ? 4
+                       : name == "mage-stinking-cloud"                                                                                     ? 6
                        : name == "mage-cure-poison"                                                                                        ? 11
                        : name == "mage-create-food" || name == "mage-create-food-occupied"                                                 ? 16
                        : name == "mage-wall-to-mud"                                                                                        ? 15
                        : name == "mage-sleep-monster"                                                                                      ? 18
+                       : name == "mage-identify"                                                                                           ? 20
+                       : name == "mage-sleep-all"                                                                                          ? 21
                        : name == "mage-faint-health"                                                                                       ? 18
                        : name == "mage-speed-monster"                                                                                      ? 23
                        : name == "mage-haste-self"                                                                                         ? 27
+                       : name == "mage-word-of-destruction"                                                                                ? 29
                                                                                                                                            : -1;
-        int level = name == "mage-cure-light"    ? 3
-                    : name == "mage-cure-poison" ? 5
+        int level = name == "mage-cure-light"       ? 3
+                    : name == "mage-stinking-cloud" ? 3
+                    : name == "mage-cure-poison"    ? 5
                     : name == "mage-create-food" || name == "mage-create-food-occupied" || name == "mage-wall-to-mud" || name == "mage-sleep-monster" || name == "mage-faint-health"
                         ? 9
-                    : name == "mage-speed-monster" ? 17
-                    : name == "mage-haste-self"    ? 25
-                                                   : 1;
+                    : name == "mage-identify"            ? 11
+                    : name == "mage-sleep-all"           ? 13
+                    : name == "mage-speed-monster"       ? 17
+                    : name == "mage-haste-self"          ? 25
+                    : name == "mage-word-of-destruction" ? 33
+                                                         : 1;
         prepareMageSpell(driver, needs_book ? book_id : -1, is_cast ? spell_id : -1, level);
         if (name == "mage-create-food-occupied") {
             int object_id = popt();
@@ -277,11 +289,15 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
                            : name == "mage-light-area"                                         ? "mad"
                            : name == "mage-cure-light"                                         ? "mae"
                            : name == "mage-cure-poison"                                        ? "mae"
+                           : name == "mage-stinking-cloud"                                     ? "mag6"
+                           : name == "mage-identify"                                           ? "maea"
+                           : name == "mage-sleep-all"                                          ? "maf"
                            : name == "mage-create-food" || name == "mage-create-food-occupied" ? "maa"
                            : name == "mage-wall-to-mud"                                        ? "mai6"
                            : name == "mage-sleep-monster"                                      ? "mac"
                            : name == "mage-speed-monster"                                      ? "mah6"
                            : name == "mage-haste-self"                                         ? "mad"
+                           : name == "mage-word-of-destruction"                                ? "maf"
                                                                                                : "maay6";
         driver.keys(keys);
         DungeonStep result = driver.step();
@@ -343,6 +359,14 @@ bool runMagicScenario(GameDriver &driver, const std::string &name, Coord_t start
                 CHECK(target_monster_id != 0 && monsters[target_monster_id].speed < target_monster_speed);
             else if (name == "mage-haste-self")
                 CHECK(py.flags.fast > 0);
+            else if (name == "mage-identify")
+                CHECK(spellItemIdentified(py.inventory[0]));
+            else if (name == "mage-sleep-all")
+                CHECK(target_monster_id != 0 && monsters[target_monster_id].sleep_count > 0);
+            else if (name == "mage-word-of-destruction")
+                CHECK(py.flags.blind > 0);
+            else if (name == "mage-stinking-cloud")
+                CHECK(py.misc.current_mana < 100);
             else
                 CHECK(py.misc.current_mana == 0 && py.flags.paralysis > 0);
         }
