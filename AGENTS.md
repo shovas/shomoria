@@ -25,6 +25,15 @@ them. If a hardwired path is necessary (e.g. OS interfaces such as `/proc`),
 document it where it is used so a new user is aware of it during
 initialization.
 
+## Instruction discovery
+
+"Policy," "procedure," and "protocol" all mean documented agent
+instructions. At the start of substantive work, read the applicable
+`AGENTS.md`, `CLAUDE.md`, and similar agent-instruction files, then follow
+references that identify additional required instructions, continuing until
+you have the full applicable instruction set. A document merely cited as
+background or evidence is not automatically an instruction source.
+
 ## Commits
 
 Commit after each user prompt that changes files, when Git is available;
