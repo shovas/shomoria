@@ -1,0 +1,51 @@
+#!/bin/sh
+# Push gate: a push may proceed only when the individual git command
+# carries UMORIA_ALLOW_GIT_PUSH=1, set inline for that one command after
+# an explicit push request in the current prompt. The hook never prompts
+# interactively; it is the sufficient gate. It also reports how many
+# commits the push would send (per ref and in total) on every invocation
+# so the operator/agent can state the count before and after pushing.
+remote_name=${1:-<remote>}
+remote_url=${2:-}
+zero=0000000000000000000000000000000000000000
+total=0
+ranges=""
+exclude_remotes=0
+while read -r local_ref local_sha remote_ref remote_sha || [ -n "${local_ref:-}" ]; do
+    [ -z "${local_ref:-}" ] && continue
+    if [ "$local_sha" = "$zero" ]; then
+        printf 'Push gate: delete %s\n' "$remote_ref" >&2
+        continue
+    fi
+    if [ "$remote_sha" = "$zero" ]; then
+        exclude_remotes=1
+        ranges="$ranges $local_sha"
+        count=$(git rev-list --count "$local_sha" --not --remotes 2>/dev/null || printf '0')
+    else
+        ranges="$ranges $remote_sha..$local_sha"
+        count=$(git rev-list --count "$remote_sha..$local_sha" 2>/dev/null || printf '0')
+    fi
+    printf 'Push gate: %s commit(s) for %s\n' "$count" "$remote_ref" >&2
+    total=$((total + count))
+done
+if [ -n "$ranges" ]; then
+    # Unique total across refs; word splitting of $ranges is intended.
+    if [ "$exclude_remotes" -eq 1 ]; then
+        unique=$(git rev-list --count $ranges --not --remotes 2>/dev/null || printf '%s' "$total")
+    else
+        unique=$(git rev-list --count $ranges 2>/dev/null || printf '%s' "$total")
+    fi
+    total=$unique
+fi
+printf 'Push gate: %s commit(s) to %s (%s)\n' "$total" "$remote_name" "$remote_url" >&2
+if [ "${UMORIA_ALLOW_GIT_PUSH:-}" != "1" ]; then
+    printf '%s\n' \
+        "Push blocked: only push when explicitly requested in the current" \
+        "prompt, then run that single command as:" \
+        "  UMORIA_ALLOW_GIT_PUSH=1 git push ..." \
+        "(inline marker only; do not export it; this hook is the" \
+        "sufficient gate and never prompts interactively)." >&2
+    exit 1
+fi
+printf 'Push gate: authorized for %s commit(s).\n' "$total" >&2
+exit 0

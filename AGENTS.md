@@ -13,5 +13,14 @@ when changing their formats or data.
 At the end of each prompt, commit the changes made for that prompt once they
 are ready. Skip the commit if a significant issue remains unresolved or if
 there are no changes to commit. Leave unrelated user changes outside the
-commit. Report any significant issue that prevented committing. Push only
-when explicitly authorized.
+commit. Report any significant issue that prevented committing.
+
+Push only when the current prompt explicitly requests that push; approval
+from earlier prompts never carries over. Pushes are gated by the
+`pre-push` hook in `.githooks/` (enable once per clone with
+`git config --local core.hooksPath .githooks`); the hook is the sufficient
+gate and never prompts interactively, so do not ask for separate
+confirmation. When a push is authorized, set `UMORIA_ALLOW_GIT_PUSH=1`
+inline on that single command (never export it). Always report the number
+of commits to be pushed before pushing and the number actually pushed
+afterwards; the hook prints both counts.

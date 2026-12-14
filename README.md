@@ -103,6 +103,27 @@ sanitizers, and coverage instructions, or use the tiered test runner:
     $ python3 tests/run_tests.py --mode normal
 
 
+## Git push gate
+
+This repository includes a `pre-push` hook in `.githooks/` that blocks every
+push unless the individual `git push` command carries the authorization
+marker `UMORIA_ALLOW_GIT_PUSH=1`. The hook never prompts interactively; it
+is the sufficient gate. Enable it once per clone:
+
+    $ git config --local core.hooksPath .githooks
+
+Only push when explicitly requested in the current prompt, then authorize
+that single command inline (never export the marker):
+
+    $ UMORIA_ALLOW_GIT_PUSH=1 git push
+
+Approval from earlier prompts never carries over to a later push. On every
+invocation the hook prints how many commits the push would send (per ref
+and in total); state that count before pushing and the number actually
+pushed afterwards. The gate only applies while `core.hooksPath` points to
+`.githooks`; `git push --no-verify` or a different hook path bypasses it,
+so treat it as an accidental-push guardrail, not access control.
+
 ## Historical Documents
 
 Most of the original document files included in the Umoria 5.6 sources have
