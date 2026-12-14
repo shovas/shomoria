@@ -9,8 +9,10 @@ import shutil
 import sys
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from generated_cases import FAMILIES, case_seed, derive_properties, generate_case
 from progress_log import ThrottledProgress
+from run_tests import detect_physical_cores
 from scenario_execution import ROOT, ScenarioExecutor
 from scenario_minimizer import Minimizer
 
@@ -57,10 +59,11 @@ def main():
     parser.add_argument('--max-actions', type=int, default=12)
     parser.add_argument('--timeout', type=float, default=2)
     parser.add_argument('--shrink-budget', type=int, default=80)
+    parser.add_argument('--jobs', type=int, default=detect_physical_cores())
     parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
-    if args.seed < 0 or args.start_index < 0 or args.cases < 1 or not 2 <= args.max_actions <= 64 or args.shrink_budget < 0:
-        parser.error('seed/index/budget must be nonnegative, cases positive, and max-actions between 2 and 64')
+    if args.seed < 0 or args.start_index < 0 or args.cases < 1 or not 2 <= args.max_actions <= 64 or args.shrink_budget < 0 or args.jobs < 1:
+        parser.error('seed/index/budget must be nonnegative, cases and jobs positive, and max-actions between 2 and 64')
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('timeout must be finite and positive')
     try:
@@ -71,23 +74,50 @@ def main():
     counts = dict.fromkeys(FAMILIES, 0)
     progress = ThrottledProgress(stream=sys.stdout)
     started = time.monotonic()
-    for offset in range(args.cases):
+
+    def run_one(offset):
         index = args.start_index + offset
         family, document = generate_case(args.seed, index, args.max_actions)
-        result = executor.run_document(document)
-        if result.code:
-            if result.signature[0] == 'invalid_scenario':
-                print(json.dumps({'event': 'generator_error', 'seed': args.seed, 'index': index,
-                                  'family': family, 'signature': result.signature, 'artifacts': str(result.artifacts)}), flush=True)
-                return 1
-            destination, report = save_failure(executor, document, result, family, args.seed,
-                                               index, output, args.shrink_budget)
-            print(json.dumps({'event': 'failure', 'seed': args.seed, 'index': index, 'family': family,
-                              'signature': result.signature, 'artifacts': str(destination),
-                              'reduction_reproduced': report['reduction_reproduced']}), flush=True)
+        return index, family, executor.run_document(document)
+
+    # Cases run in parallel (each in its own temporary work directory);
+    # completion order only affects progress reporting, never results:
+    # family counts are order-independent and a failure is always the
+    # lowest failing index, handled sequentially below as before.
+    passed = 0
+    failure = None
+    pool = ThreadPoolExecutor(max_workers=args.jobs)
+    futures = {pool.submit(run_one, offset): offset for offset in range(args.cases)}
+    try:
+        for future in as_completed(futures):
+            if future.cancelled():
+                continue
+            index, family, result = future.result()
+            if result.code:
+                if failure is None or index < failure[0]:
+                    failure = (index, family, result)
+                    for other, other_offset in futures.items():
+                        if args.start_index + other_offset > index:
+                            other.cancel()
+                continue
+            counts[family] += 1
+            passed += 1
+            progress.emit(json.dumps({'event': 'progress', 'passed': passed, 'cases': args.cases}))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    if failure is not None:
+        index, family, result = failure
+        if result.signature[0] == 'invalid_scenario':
+            print(json.dumps({'event': 'generator_error', 'seed': args.seed, 'index': index,
+                              'family': family, 'signature': result.signature, 'artifacts': str(result.artifacts)}), flush=True)
             return 1
-        counts[family] += 1
-        progress.emit(json.dumps({'event': 'progress', 'passed': offset + 1, 'cases': args.cases}))
+        _, document = generate_case(args.seed, index, args.max_actions)
+        destination, report = save_failure(executor, document, result, family, args.seed,
+                                           index, output, args.shrink_budget)
+        print(json.dumps({'event': 'failure', 'seed': args.seed, 'index': index, 'family': family,
+                          'signature': result.signature, 'artifacts': str(destination),
+                          'reduction_reproduced': report['reduction_reproduced']}), flush=True)
+        return 1
     print(json.dumps({'event': 'passed', 'seed': args.seed, 'start_index': args.start_index,
                       'cases': args.cases, 'families': counts, 'replay': True,
                       'seconds': round(time.monotonic() - started, 3)}), flush=True)

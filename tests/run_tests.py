@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -244,6 +245,8 @@ def main() -> int:
                     "50",
                     "--timeout",
                     "5",
+                    "--jobs",
+                    str(args.jobs),
                 ],
                 args.nice,
                 args.ionice,
@@ -274,7 +277,16 @@ def main() -> int:
                 core_notes = (cov_dir / "CMakeFiles" / "umoria_core.dir").rglob("*.gcno")
                 cli_notes = (cov_dir / "CMakeFiles" / "umoria.dir").rglob("*.gcno")
                 notes = sorted([*core_notes, *cli_notes])
-                out = subprocess.check_output(["gcov", *(str(note) for note in notes)], cwd=gcov_tmp, text=True)
+
+                def gcov_one(item):
+                    index, note = item
+                    subdir = Path(gcov_tmp) / str(index)
+                    subdir.mkdir()
+                    return subprocess.check_output(["gcov", str(note)], cwd=subdir, text=True)
+
+                with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                    outputs = [future.result() for future in (pool.submit(gcov_one, item) for item in enumerate(notes))]
+                out = "\n".join(outputs)
                 cur_file = None
                 for line in out.splitlines():
                     if line.startswith("File '"):

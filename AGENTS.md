@@ -8,7 +8,9 @@ the mission. Keep packaging and normal build behavior compatible with upstream.
 Use the [scenario guide](tests/SCENARIOS.md) and [fixture guide](tests/fixtures/README.md)
 when changing their formats or data. Tooling should log progress continuously
 for realtime monitoring, throttled to at most once per second; errors and
-important state changes are immediate.
+important state changes are immediate. Parallelize tooling wherever
+possible, exposing `--jobs=N` that defaults to the physical core count and
+is not capped to any maximum.
 
 ## Commits
 
