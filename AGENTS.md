@@ -12,21 +12,23 @@ guides for format/data changes.
 
 Tooling: continuous logging throttled ≤1/sec (errors/state changes
 immediate); parallelize wherever possible (uncapped `--jobs=N`, default
-physical cores, fewer only when user directs); `nice`10/`ionice`3 by
+physical cores, fewer when user directs); `nice`10/`ionice`3 by
 default via `--nice`/`--ionice` (platform equivalents; unsupported
-reported, never silently skipped); benchmark wherever possible
+reported); benchmark wherever possible
 (`tests/benchmark.py`): elapsed always, peak memory + storage I/O for
-material jobs without disproportionate overhead; project-relative/
+material jobs; project-relative/
 configurable paths everywhere (derive from `__file__`/CMake), moveable/
 shareable — document necessary hardwired paths (purpose/selection/
-override) at initialization.
+override) at initialization. Before creating or running tools that could hit user limits (e.g.
+`ulimit`: nofile, nproc, memory, stack), check limits against planned
+parallelism/storage and raise soft limits where needed.
 
 ## Instruction discovery
 
 "Policy," "procedure," and "protocol" all mean documented agent
 instructions. At substantive work's start, read applicable `AGENTS.md`,
 `CLAUDE.md`, and similar files, then follow references identifying
-additional required instructions until the full set is assembled.
+additional required instructions until assembled.
 Background/evidence citations aren't instruction sources. Before beginning
 work, read and follow `../umoria_review/docs/AGENT_EXECUTION_DISCIPLINE.md`
 when that sibling checkout is present; its requirements apply continuously
@@ -47,7 +49,7 @@ approaches; prefer simple, robust, maintainable solutions. Verify by
 tests, measurements, comparisons, independent evidence — never confuse
 partial progress with success. Continue until verified, blocked, or
 unjustified; reassess when stalled. Report exact blockers/
-attempts/alternatives/limitations/open issues. Exhaust reasonable
+attempts/alternatives/limitations/issues. Exhaust reasonable
 avenues, not resources blindly.
 
 ## Efficient execution modes
@@ -58,7 +60,7 @@ nested/no duplicates:
 
 - **Quick** (≤60s, prefer ≤10s): targeted checks (changed functionality,
   critical invariants, smoke/critical paths, common failures,
-  representative samples); skip full Quick if targeted suffice.
+  samples); skip full Quick if targeted suffice.
 - **Normal** (≤5min): Quick plus broader functionality, edges,
   regression, integration, diverse/deeper samples when
   significant/shared/accumulated change or risk warrants.
@@ -81,8 +83,7 @@ Techniques: change/dependency/caller/downstream-based and risk-based
 selection (critical/complex/problematic);
 regressions/known edges; seeded random/rotating samples; stratification
 (format/version/size/engine/type); statistical sizing (confidence/
-failure-rate/population/cost); positional (start/middle/end/even/
-transitions); boundaries (min/max/zero/empty/limits/adjacent);
+failure-rate/population/cost); positional (start/mid/end/even/transitions); boundaries (min/max/zero/empty/limits/adjacent);
 equivalence partitions; pairwise/combinatorial; tier-limited property
 invariants; metamorphic; differential vs trusted references; round-trips;
 smoke; progressive depth escalation; fail fast on failed prerequisites
@@ -94,7 +95,7 @@ record seeds/selections/reproduction commands. Sampled failure: expand
 category, root-cause, permanent regression. Track cumulative/
 underrepresented coverage; distinguish code/input/
 behavioral coverage from statistical confidence (sampled ≠ exhaustive);
-exhaustive tests stay in Full. Cache unchanged fixtures/inventories/
+exhaustive in Full. Cache unchanged fixtures/inventories/
 extracts/intermediates/reference outputs;
 deduplicate equivalent inputs/tests preserving variation; small unit fixtures + sampled real-world
 integration data; batch/reuse resources, avoid repeated
@@ -109,7 +110,7 @@ vs untested. Maximize reproducible confidence/prevention.
 Sibling `../umoria_review/knowledge/` holds project memory. At
 substantive work's start consult its `INDEX.md`; identify direct/
 synonymous/indirect/adjacent topics; read relevant summaries/topics, then
-verify against originals — never rely on memory/summaries alone.
+verify against originals — never summaries alone.
 On
 discovering/applying facts, update indexes/docs, correct stale claims,
 identify unindexed material (`knowledge/check_index.py`).
@@ -131,13 +132,12 @@ relevant. Review affected docs after every meaningful
 change (only impacted files); distinguish
 implemented/experimental/partial/unsupported/planned, never imply
 unverified support; keep terminology/claims/versions/limitations
-consistent with reality and across files. Accuracy is part of completion.
+consistent with reality and across files. Accuracy = completion.
 
 ## Version control
 
 - Commit after each user prompt that changes files, when Git is available;
-  do not create an empty commit when a prompt changes no files. Leave
-  unrelated user changes outside the commit.
+  do not create an empty commit when a prompt changes no files.
 - History is for auditing and recovery: do not defer a commit over possible
   mistakes — fix them with a follow-up commit or `git revert`.
 - Rewrite history or push only when the user explicitly asks. Always obtain

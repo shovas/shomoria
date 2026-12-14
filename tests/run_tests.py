@@ -16,7 +16,7 @@ import tempfile
 import time
 
 from benchmark import Benchmark
-from progress_log import ThrottledProgress
+from progress_log import ThrottledProgress, resource_limit_warnings
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -126,6 +126,8 @@ def main() -> int:
 
     if args.jobs < 1:
         parser.error("--jobs must be >= 1")
+    for warning in resource_limit_warnings(args.jobs):
+        print(f"Warning: {warning}", file=sys.stderr)
 
     started = time.monotonic()
     build_dir = args.build_dir.resolve()

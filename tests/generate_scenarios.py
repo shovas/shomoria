@@ -12,7 +12,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from generated_cases import FAMILIES, case_seed, derive_properties, generate_case
-from progress_log import ThrottledProgress
+from progress_log import ThrottledProgress, resource_limit_warnings
 from run_tests import detect_physical_cores
 from scenario_execution import ROOT, ScenarioExecutor
 from scenario_minimizer import Minimizer
@@ -73,6 +73,8 @@ def main():
         parser.error('seed/index/budget must be nonnegative, cases and jobs positive, and max-actions between 2 and 64')
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('timeout must be finite and positive')
+    for warning in resource_limit_warnings(args.jobs):
+        print(f"Warning: {warning}", file=sys.stderr)
     try:
         executor = ScenarioExecutor(args.build_dir, args.timeout, args.nice, args.ionice)
     except ValueError as error:
