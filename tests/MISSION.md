@@ -140,6 +140,11 @@ run, use the sanitizer configuration in the [test guide](README.md).
   sites; 99.65% executed, 74.29% taken at least once), and
   `src/game_save.cpp` (795 lines, 774 branch sites; 97.42%
   executed, 62.27% taken at least once).
+- The full per-file branch table for all `src/` files (from
+  `gcov -b -c` on
+  `build-coverage-audit/CMakeFiles/umoria_core.dir/src/*.gcno`)
+  is in the scratch report directory
+  `/home/umoria/tmp/opencode/branch-audit-all`.
 - Production diff vs `upstream/master` (15 `src/` files):
   terminal-backend refactor (new `terminal.h`, `terminal_curses.cpp`;
   curses I/O moved out of `ui_io.cpp`; new `input.cpp`/`input.h` for
@@ -927,3 +932,18 @@ mission active. The current evidence establishes progress toward it.
 - Add a scenario manifest shared by dispatch and CTest.
 - Add fuller monster and store behavior assertions.
 - Review signed arithmetic at the haggle offer boundary.
+
+### Draft PR description
+
+- Adds opt-in test infrastructure (CTest suites, tiered runner,
+  scenario runner, seeded generator) that runs without changing
+  game behaviour.
+- Refactors terminal I/O behind a backend interface (new
+  `terminal.h`, `terminal_curses.cpp`) and extracts input
+  decoding (new `input.cpp`, `input.h`).
+- Independent correctness fixes: history cursor clamp off-by-one
+  (`character.cpp`), spell list shift/erase off-by-one
+  (`player.cpp`), `stringToNumber` robustness (`helpers.cpp`),
+  `store_last_increment` widened int16→int32 (`store.cpp`),
+  `[[noreturn]]` on exit paths, and `getCurrentUnixTime`
+  moved to new `clock.cpp`.
